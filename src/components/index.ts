@@ -1,0 +1,11 @@
+export { default as Header } from './Header/Header';
+export { default as Footer } from './Footer/Footer';
+export { default as ErrorPlaceholder } from './ErrorPlaceholder/ErrorPlaceholder';
+export { default as StoreButton } from './StoreButton/StoreButton';
+export { default as Logo } from './Logo/Logo';
+export { default as CartButton } from './CartButton/CartButton';
+export { default as Input } from './Input/Input';
+export { default as SearchBox } from './SearchBox/SearchBox';
+export { default as Spinner } from './Loading/Loading';
+export { default as FooterCopyrightAndPayments } from "./FooterCopyrightAndPayments/FooterCopyrightAndPayments";
+export { default as LegalDocumentsContentLayout } from './LegalDocumentsContentLayout/LegalDocumentsContentLayout';

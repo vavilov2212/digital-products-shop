@@ -1,0 +1,31 @@
+# Mac OS
+.DS_Store
+
+# Nodejs
+node_modules
+
+# IDE
+.vscode
+.idea
+.zod
+
+# Build
+/build/*
+/.next/*
+/dist/*
+.keystone
+.keystone/admin
+keystone.db
+postgres/
+public/images/
+
+.dbdata
+
+# Miscellaneous
+# *[.log, .orig] # Also ignores .gitconfig file don't know why
+**/*.log
+*.orig
+**/*.orig
+!*[.git*]
+.env
+.env.*[^example]*

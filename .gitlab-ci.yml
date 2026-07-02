@@ -1,0 +1,76 @@
+include:
+  - project: 'devops/ci'
+    ref: main
+    file: '/workflow/frontend.yml'
+  - project: 'devops/ci'
+    ref: main
+    file: '/get_version/from_json.yml'
+  - project: 'devops/ci'
+    ref: main
+    file: '/notify/mattermost.yml'
+  - project: 'devops/ci'
+    ref: main
+    file: '/deploy/frontend.yml'
+  - project: 'devops/ci'
+    ref: main
+    file: '/summary/summary.yml'
+
+variables:
+  # GIT_CHECKOUT: "false"
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ''
+  # CHECK_VERSION: 1
+
+  DEPLOY_DEV: 'true'
+  DEPLOY_INT: 'false'
+  DEPLOY_TST: 'false'
+
+stages:
+  - get version
+  - build
+  - notify
+  - deploy
+  - summary
+
+default:
+  before_script:
+    - |
+      if ! [ ${PROJECT_NAME} ]; then
+        PROJECT_NAME=${CI_PROJECT_NAME}
+      fi
+    - echo "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=${PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK}" >> .env
+  artifacts:
+    expire_in: 1 hour
+    reports:
+      dotenv: .env  
+
+
+shop build docker:
+  stage: build
+  services:
+    - docker:dind
+  tags:
+    - docker
+#  rules:
+#    - if: $CI_PROJECT_ROOT_NAMESPACE == "frontend"
+  script:
+    - echo ${VERSION}
+    - docker login -u ${NEXUS_USER} -p ${NEXUS_PASSWORD} ${NEXUS_URL}
+    - docker buildx build -t ${NEXUS_URL}/${PROJECT_NAME}/shop:${VERSION} -f docker/production/Dockerfile.nextjs .
+    - docker images
+    - docker push ${NEXUS_URL}/${PROJECT_NAME}/shop:${VERSION}
+
+admin build docker:
+  stage: build
+  services:
+    - docker:dind
+  tags:
+    - docker
+#  rules:
+#    - if: $CI_PROJECT_ROOT_NAMESPACE == "frontend"
+  script:
+    - echo ${VERSION}
+    - docker login -u ${NEXUS_USER} -p ${NEXUS_PASSWORD} ${NEXUS_URL}
+    - docker buildx build -t ${NEXUS_URL}/${PROJECT_NAME}/admin:${VERSION} -f docker/production/Dockerfile.keystone .
+    - docker images
+    - docker push ${NEXUS_URL}/${PROJECT_NAME}/admin:${VERSION}
