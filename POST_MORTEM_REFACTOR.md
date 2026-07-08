@@ -50,13 +50,14 @@ serverStore.products = await getProducts();
 
 2. **ЗАПРЕЩЕНО мутировать экспортированные константы** (`defaultInitState` и т.п.). Они read-only по контракту; нужна копия — создавай новый объект внутри запроса.
 
-3. **`SyncedClientStore` получает Partial-стейт: только поля, которые страница сама загрузила.** Никогда не передавать полный `defaultInitState`/его спред — zustand `setState` делает shallow-merge, и «пустые» поля дефолта затирают данные, засинканные layout'ом или другой границей. Layout синкает `categories`, страница — `products`/`product` + сброс `error: null` (и `currentPage: 1` для листингов).
+3. **Серверные данные попадают на клиент ТОЛЬКО двумя способами** (паттерн закреплён рефакторингом 2026-07-08, вторая сессия): (а) per-request zustand-стор через `ProductsStoreProvider` — страница создаёт стор уже с данными (`initState`), SSR рендерит их сразу; (б) обычные props (категории из layout в Header/Footer). ЗАПРЕЩЕНО: глобальный module-level стор для серверных данных и любые «хайдрейторы», вызывающие `setState` во время рендера (`SyncedClientStore`/`useStoreSync` удалены — не возрождать). Глобальный zustand-стор допустим только для чисто клиентского UI-состояния без серверных данных (пример: `search-store`).
+   - Хук `useProductsStore(selector)` требует селектор: подписка на весь стор — запрещена; селекторы возвращают скаляры/стабильные ссылки, объектные литералы в селекторах — нет (бесконечные ререндеры).
 
 4. **Внешние API (Giftery и любые будущие) — только best-effort.** Синхронизация с внешним источником не должна находиться на критическом пути рендера. Правило: `try { sync } catch { log }` → отдать данные из своей БД. Пользователь никогда не видит «Something went wrong» из-за чужого API.
 
 5. **Серверные ошибки ищем в `docker logs nextjs-front-digital-products-shop`, а не в браузере.** Страницы перехватывают исключения в `store.error` — клиентская консоль при этом чистая. При любом «что-то не рендерится» первый шаг диагностики — логи контейнера.
 
-6. **Не передавать результаты Keystone/Prisma-запросов напрямую в пропсы клиентских компонентов.** React пишет `Warning: Only plain objects can be passed to Client Components` — объекты имеют прототипы/методы. Перед передачей маппить в plain-объекты (или как минимум знать, что этот warning в логах — отсюда).
+6. **Не передавать результаты Keystone/Prisma-запросов напрямую в пропсы клиентских компонентов.** React пишет `Warning: Only plain objects can be passed to Client Components` — объекты имеют прототипы/методы. Для этого есть `toPlainObject()` из `@/utils` — оборачивать ВСЕ keystone-результаты, уходящие через RSC-границу.
 
 7. **Скомпилированные `.js`-артефакты не должны лежать рядом с `.ts`-исходниками в `src/`.** Запуск `tsc` внутри `src/constants/` породил дубликаты (`index.js` рядом с `index.ts`), которые могут перехватывать резолв модулей. Компиляция — только через `next build` / `keystone build`.
 
@@ -106,14 +107,59 @@ serverStore.products = await getProducts();
 
 ## 4. Остаточный техдолг
 
+Пункты 2–8 закрыты рефакторингом 2026-07-08 (вторая сессия, см. ниже). Осталось:
+
 | # | Задача | Контекст |
 |---|--------|----------|
 | 1 | **Получить боевой `GIFTERY_SECRET_KEY`** и проверить реальный синк | Сейчас каждый запрос логирует `Giftery sync failed`, витрина живёт на seed-данных |
-| 2 | Переделать шаринг серверного стейта на канонический паттерн zustand: `createStore` + React Context Provider per-request | Уберёт разом: SSR-флеш «Товаров не найдено», hydration mismatch, `setState`-в-рендере, мёртвую ветку `useServerStore` в `useStoreSync` |
-| 3 | Убрать `setState` из рендера `useStoreSync` (React warning) | Либо в рамках п.2, либо `useState`-инициализатор |
-| 4 | Удалить компилированные артефакты `src/constants/*.js` (untracked) и разобраться с закоммиченным `Web_constant.js` | Артефакты `tsc`, риск теневого резолва модулей |
-| 5 | Маппить результаты Keystone-запросов в plain objects перед передачей в client components | Убирает `Only plain objects...` warnings |
-| 6 | Починить pre-existing ошибки `tsc --noEmit`: `LayoutProps` из `'next'` (layout.tsx), отсутствующий `.keystone/types` на хосте, implicit `any` в `getCategories.ts` | Сейчас typecheck не может служить гейтом |
-| 7 | В сторе нет `setError` — ошибка на клиенте никогда не выставляется/не сбрасывается штатно | Дизайн error-состояния сделать явным |
-| 8 | Закрепить browser-smoke-тест (playwright: индекс ≥1 карточка, категория, карточка товара) как npm-скрипт | В сессии это был ad-hoc скрипт в scratchpad |
 | 9 | Синк каталога перенести из request-path в фоновую задачу (cron/on-startup), даже с валидным ключом | Сейчас каждый запрос индекса дергает Giftery + пишет в БД — медленно и хрупко |
+| 10 | Repo-wide lint-долг: `npm run lint` разблокирован (из `.eslintrc.cjs` удалён несуществующий `@tanstack/eslint-plugin-query`), но выдаёт десятки pre-existing стилистических ошибок по всему коду (import/order, button-has-type, a11y, no-plusplus…) | Прогнать `next lint --fix` + добить руками отдельной сессией |
+| 11 | Флоу покупки — см. раздел «Аудит флоу покупки» ниже | Ни один из двух механизмов не принимает оплату |
+
+---
+
+## Сессия 2026-07-08 (№2) — «Убить SSR-флеш»: per-request store, чистка техдолга №2–8
+
+**Сделано** (всё верифицировано: `tsc --noEmit` чистый впервые, `npm run test:smoke` зелёный, React-warnings в браузере и серверных логах — ноль):
+
+### Архитектурные изменения
+- **`src/stores/products-store.ts`**: глобальный `create()` заменён фабрикой `createProductsStore(init?)` на `createStore` из `zustand/vanilla`. Состояние урезано до каталожного (`products/product/category/currentPage/pageSize`); `error`, `loadingCounter±`, `categories`, `searchTerm`, `totalCount` удалены (loadingCounter никогда не инкрементился — мёртвый код с рождения).
+- **`src/providers/ProductsStoreProvider.tsx`** (новый): стор создаётся `useRef`-ом один раз на инстанс провайдера (= на запрос при SSR) уже с данными страницы. Хук `useProductsStore(selector)` — селектор обязателен.
+- **`src/stores/search-store.ts`** (новый): глобальный клиентский стор только для `searchTerm` (Header пишет, Products читает — живут в разных поддеревьях).
+- Категории: layout → props → Header/Drawer/Footer (попутно исправлен баг: Drawer и Footer строили ссылки `/category/${id}` по cuid вместо `categoryId` — вели на «не найдено»).
+- Ошибки страниц рендерятся сервером напрямую (`<ErrorPlaceholder message={t('somethingWentWrong')}/>`), стор больше не транспортирует ошибки.
+- Удалены: `src/containers/SyncedClientStore/`, `src/hooks/` (useStoreSync), `src/constants/Web_constant.js` (0 импортёров).
+- Навигация с карточки товара: `window.location.href` → `next/link` — SPA-переход, на время которого `[locale]/loading.tsx` показывает полноэкранный `<Spinner/>`.
+
+### Карта спиннеров (после рефакторинга)
+- Первичная загрузка: спиннер НЕ нужен — SSR сразу отдаёт контент (это проверяет smoke-тест по сырому HTML).
+- Переходы между страницами (категории в шапке, карточки товаров): `src/app/[locale]/loading.tsx` → `<Spinner/>` (покрывает все вложенные сегменты).
+- Сабмит покупки: локальный `loading` в `Product.tsx`. Корзина: `loading` в cart-store.
+
+### Уроки этой сессии
+- **`keystone postinstall` генерирует типы БЕЗ базы данных** (типы кладутся в `node_modules/.keystone/types.ts`; резолвится через tsconfig paths `"*": ["./*"]`). После генерации typecheck поймал реальный латентный баг: `db.*.findOne({ query })` — `query` не существует в db-API (это опция `query.*`-API), seed.ts исправлен.
+- **`npm run lint` был сломан с initial commit**: `.eslintrc.cjs` тянул неустановленный `@tanstack/eslint-plugin-query` (tanstack-query в проекте не используется). Из-за упавшего линтера весь стилистический долг копился невидимым.
+- Smoke-тест обязан проверять **сырой SSR-HTML** (fetch без браузера), а не только состояние после гидрации — иначе регрессию флеша не поймать.
+
+### Аудит флоу покупки (код не трогали — только исследование)
+
+Два несвязанных механизма, **ни один не принимает оплату**:
+
+1. **«Купить» на странице товара** (единственный рабочий путь): `Product.tsx` → POST `/api/make-order` → Giftery `makeOrder` **тратит баланс мерчанта** и поручает Giftery отправить код на email — покупатель не платит ничего. Ответ Giftery клиентом игнорируется: `router.push('/success')` при любом не-исключении.
+2. **Корзина + чекаут — мёртвые**: маршрут `_checkout` отключён underscore-префиксом (иконка корзины ведёт на 404); cookie `cartId`, на котором висит весь `/api/cart/*`, никогда не ставится (`cartMiddleware` не подключён в `src/middleware.ts`, и даже подключённый писал бы в request, а не response); кнопки «в корзину» нет нигде в UI; кнопка Pay — `disabled`, а её обработчик — `clearCart()`; `PaymentMethods` — хардкод-заглушка (Credit Card/PayPal без логики).
+
+**Критичные дыры безопасности/надёжности:**
+- `schema/Order.ts`: `access: allowAll` — кто угодно может читать ВСЕ заказы с email'ами через открытый GraphQL; нет связи с User/Product; `price/status` — свободный текст; купленный код не хранится.
+- `/success` и `/failed` — статичные страницы без order id: покупку нельзя ни посмотреть, ни восстановить. Email-отправки в приложении нет вообще — доставка кода на 100% на стороне Giftery.
+- Баланс Giftery не проверяется (`getBalance` не используется) — заказ может молча не выдаться.
+- `auth.ts`: `sessionSecret = randomBytes(32)` на каждый старт — все сессии админки слетают при каждом рестарте/деплое.
+- `make-order/route.ts`: в `catch` повторно вызывается `request.json()` → «Body already used» маскирует исходную ошибку и не записывает failed-заказ.
+
+**Минимальный план до реальной покупки (по порядку):**
+1. Платёжный провайдер (ЮKassa / Т-Банк Касса): создать платёж ДО выдачи товара, редирект на оплату.
+2. Webhook подтверждения оплаты (server-to-server) → только из него вызывать Giftery `makeOrder`; идемпотентность по order id.
+3. `Order`: закрыть access, добавить связь с Product, поле для выданного кода/ссылки Giftery, статусную машину (`pending → paid → fulfilled/failed`).
+4. `/success?orderId=` — показывать состояние заказа; фоллбек-email через собственный SMTP, не полагаясь только на Giftery.
+5. Проверка `getBalance` перед `makeOrder` + алерт при низком балансе.
+6. Решить судьбу корзины: либо доделать (включить маршрут, починить и подключить `cartMiddleware`, добавить addToCart), либо удалить весь мёртвый слой (`/api/cart/*`, Cart/CartProduct, Checkout-контейнеры) и оставить прямую покупку.
+7. Починить `sessionSecret` (env-переменная) и двойной `request.json()` в make-order.

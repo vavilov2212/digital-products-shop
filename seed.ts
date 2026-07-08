@@ -180,7 +180,6 @@ export async function seedDemoData (context: Context) {
     console.log('currency', currency);
 
     const _existsInDb = await context.sudo().db.Currency.findOne({
-      query: 'name code',
       where: { code: currency.code }
     });
 

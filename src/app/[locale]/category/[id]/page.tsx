@@ -1,8 +1,10 @@
-import { SyncedClientStore } from '@/containers/SyncedClientStore/SyncedClientStore';
 import {keystoneContext} from "context";
 import {MainUI} from "@/containers";
-import type { ICategory, IProduct, ProductState } from '@/stores/products-store';
+import {ErrorPlaceholder} from '@/components';
+import {ProductsStoreProvider} from '@/providers';
+import type { ICategory, IProduct } from '@/stores/products-store';
 import { getScopedI18n } from '@/locales/server';
+import { toPlainObject } from '@/utils';
 
 interface CategoryPageProps {
     params: {
@@ -15,13 +17,14 @@ export const revalidate = 0;
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
     const { id } = params;
-    const serverStore: Partial<ProductState> = { error: null, currentPage: 1 };
     const tProducts = await getScopedI18n('products');
+    const tCommon = await getScopedI18n('common');
 
-    let categoryName = '';
+    let products: IProduct[];
+    let category: ICategory | null;
 
     try {
-        const products = await keystoneContext.query.Product.findMany({
+        products = toPlainObject(await keystoneContext.query.Product.findMany({
             where: {
                 category: {
                     some: { categoryId: { equals: id } }
@@ -29,25 +32,18 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
             },
             orderBy: { productId: 'asc' },
             query: 'id label description price imageUrl productId',
-        });
-        serverStore.products = products as IProduct[];
-    }  catch (error) {
-        console.error('Error fetching products for category:', error);
-        serverStore.error = (error as Error).message;
-    }
+        }) as IProduct[]);
 
-    try {
-        serverStore.category = await keystoneContext.query.Category.findOne({
+        category = toPlainObject(await keystoneContext.query.Category.findOne({
             where: { categoryId: id },
-            query: 'name categoryId',
-        }) as ICategory;
-        categoryName = serverStore.category?.name || '';
+            query: 'id name categoryId',
+        }) as ICategory | null);
     } catch (error) {
-        console.error('Error fetching category name:', error);
-        serverStore.error = (error as Error).message;
+        console.error('Error fetching category page data:', error);
+        return <ErrorPlaceholder message={tCommon('somethingWentWrong')} />;
     }
 
-    if (!categoryName) {
+    if (!category?.name) {
       return (
         <p className="text-lg text-center text-gray-600">
           {tProducts('notFound')}
@@ -58,10 +54,11 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
     return (
         <div>
             <h1 className="text-2xl font-semibold mb-4 text-black">
-              {categoryName ? `${categoryName}` : ''}
+              {category.name}
             </h1>
-            <SyncedClientStore state={serverStore}/>
-            <MainUI/>
+            <ProductsStoreProvider initState={{ products, category }}>
+                <MainUI/>
+            </ProductsStoreProvider>
         </div>
     );
 }

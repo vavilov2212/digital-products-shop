@@ -1,18 +1,19 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import SearchBox from '../SearchBox/SearchBox';
-import { useProductsStore } from '@/stores';
+import { useSearchStore } from '@/stores';
 import {Logo} from "@/components";
+import type { ICategory } from '@/stores/products-store';
 
 interface DrawerProps {
+    categories?: ICategory[];
     onClose: () => void;
 }
 
-const Drawer: React.FC<DrawerProps> = ({ onClose }) => {
-    const categories = useProductsStore((state) => state.categories) || [];
-    const setSearchTerm = useProductsStore((state) => state.setSearchTerm);
+const Drawer: React.FC<DrawerProps> = ({ categories = [], onClose }) => {
+    const setSearchTerm = useSearchStore((state) => state.setSearchTerm);
 
     return (
         <div className="fixed inset-0 z-50 bg-white w-[80vw] sm:w-[300px] shadow-lg transition-transform duration-500 transform translate-x-0">
@@ -42,7 +43,7 @@ const Drawer: React.FC<DrawerProps> = ({ onClose }) => {
                 <div>
                     {categories.length > 0 && (
                         categories.map((category) => (
-                            <Link key={category.id} href={`/category/${category.id}`} passHref>
+                            <Link key={category.id} href={`/category/${category.categoryId}`} passHref>
                                 <div className="w-full h-12 flex items-center cursor-pointer hover:bg-gray-100 mb-1 px-4" onClick={onClose} >
                                     <p className="text-sm font-semibold text-gray-700">{category.name}</p>
                                 </div>

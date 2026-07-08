@@ -1,19 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
-import {useCartStore, useProductsStore} from "@/stores";
+import {useProductsStore} from "@/providers";
 import img_placeholder from "@/assets/img_placeholder.png";
 import {DEFAULT_CURRENCY} from "@/constants";
 import { useScopedI18n } from '@/locales/client';
 import {useRouter} from "next/navigation";
-import {ErrorPlaceholder, Input, Spinner} from '@/components';
+import {Input, Spinner} from '@/components';
 import {z} from "zod";
 import axios from "axios";
 import {createSafeMarkup} from "@/utils";
 
 export default function ProductDetails() {
-    const { product, loadingCounter, error } = useProductsStore();
+    const product = useProductsStore((state) => state.product);
     const router = useRouter();
     const tProduct = useScopedI18n('product');
     const [fullName, setFullName] = useState("");
@@ -24,12 +24,6 @@ export default function ProductDetails() {
 
     if (!product) {
         return <p className="text-lg text-center text-gray-600">{tProduct('notFound')}</p>;
-    }
-
-    if (error) {
-        return (
-            <ErrorPlaceholder/>
-        );
     }
 
     if (loading) {

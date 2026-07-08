@@ -5,6 +5,7 @@ export default {
     errorFullName: "Full Name is required",
     errorEmail: "Invalid email address",
     goToStore: 'Go to Store',
+    somethingWentWrong: 'Something went wrong',
   },
   success: {
     orderCreated: 'Your order has been successfully placed! A confirmation email has been sent to you.',

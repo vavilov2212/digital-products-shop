@@ -3,7 +3,6 @@ module.exports = {
     'mantine',
     'plugin:@next/next/recommended',
     'prettier',
-    'plugin:@tanstack/eslint-plugin-query/recommended',
   ],
   parserOptions: {
     project: './tsconfig.json',

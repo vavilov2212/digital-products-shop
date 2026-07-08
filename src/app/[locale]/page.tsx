@@ -1,27 +1,26 @@
 import {MainUI} from '@/containers';
-import {SyncedClientStore} from '@/containers/SyncedClientStore/SyncedClientStore';
-import type {ProductState} from '@/stores/products-store';
+import {ErrorPlaceholder} from '@/components';
+import {ProductsStoreProvider} from '@/providers';
 import {getProducts} from "@/app/actions";
+import {getScopedI18n} from '@/locales/server';
+import {toPlainObject} from '@/utils';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function Home() {
-  const serverStore: Partial<ProductState> = { error: null, currentPage: 1 };
+  const tCommon = await getScopedI18n('common');
 
   try {
-    serverStore.products = await getProducts();
-  } catch (error) {
-    serverStore.error = (error as Error).message;
-    console.error('Error syncing and fetching products:', serverStore.error);
-  }
+    const products = toPlainObject(await getProducts());
 
-  return (
-      <>
-            <>
-              <SyncedClientStore state={serverStore} />
-              <MainUI />
-            </>
-      </>
-  );
+    return (
+        <ProductsStoreProvider initState={{ products }}>
+          <MainUI />
+        </ProductsStoreProvider>
+    );
+  } catch (error) {
+    console.error('Error fetching products:', (error as Error).message);
+    return <ErrorPlaceholder message={tCommon('somethingWentWrong')} />;
+  }
 }

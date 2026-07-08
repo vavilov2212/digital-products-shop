@@ -1,6 +1,7 @@
 import {keystoneContext} from 'context';
 import {ALLOWED_CATEGORIES, CLIENT_ID, GIFTERY_API_URL} from '@/constants';
 import {generateSig} from "@/utils";
+import type {ICategory} from '@/stores/products-store';
 
 interface GifteryCategory {
     id: string;
@@ -48,7 +49,7 @@ export async function getCategories() {
     const existingCategories = await keystoneContext.sudo().query.Category.findMany({
         query: 'id name categoryId',
         orderBy: { categoryId: 'asc' },
-    });
+    }) as ICategory[];
 
     const existingCategoriesMap = new Map(existingCategories.map(cat => [cat.categoryId, cat]));
 

@@ -27,9 +27,13 @@ make run-server   # npm run keystone:dev (порт 4000)
 ## Проверки
 
 ```bash
-npm run typecheck   # tsc --noEmit (есть pre-existing ошибки — см. POST_MORTEM_REFACTOR.md, техдолг №6)
-npm run lint        # next lint + stylelint
+npx keystone postinstall  # один раз: генерирует типы Keystone (node_modules/.keystone) — без БД
+npm run typecheck         # tsc --noEmit — должен быть полностью чистым
+npm run lint              # next lint + stylelint (есть pre-existing стилистический долг — техдолг №10)
+npm run test:smoke        # smoke-тест витрины (нужен запущенный dev-стек и chromium для playwright-core)
 ```
+
+Стейт-менеджмент: серверные данные — через `ProductsStoreProvider` (per-request store) или props; глобальный zustand — только для клиентского UI (search-store, cart-store). Детали и запреты — в POST_MORTEM_REFACTOR.md.
 
 ## Диагностика
 

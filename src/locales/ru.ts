@@ -5,6 +5,7 @@ export default {
     errorFullName: "Поле ФИО обязательно",
     errorEmail: "Неверный адрес электронной почты",
     goToStore: "Вернуться в магазин",
+    somethingWentWrong: 'Что-то пошло не так',
   },
   success: {
     orderCreated: 'Ваш заказ успешно создан! Мы отправили вам подтверждение на электронную почту.',

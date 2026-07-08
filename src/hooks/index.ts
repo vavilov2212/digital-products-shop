@@ -1,1 +1,0 @@
-export { useStoreSync } from './useStoreSync';

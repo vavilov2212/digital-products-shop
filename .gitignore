@@ -29,3 +29,4 @@ public/images/
 !*[.git*]
 .env
 .env.*[^example]*
+tsconfig.tsbuildinfo

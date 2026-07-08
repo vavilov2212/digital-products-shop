@@ -1,13 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useProductsStore } from '@/stores';
 import { useScopedI18n } from '@/locales/client';
 import { Logo } from "@/components";
 import FooterLink from "@/components/Footer/child/FooterLink";
+import type { ICategory } from '@/stores/products-store';
 
-const Footer = () => {
-    const categories = useProductsStore((state) => state.categories) || [];
+interface FooterProps {
+    categories?: ICategory[];
+}
+
+const Footer = ({ categories = [] }: FooterProps) => {
     const [isSeeAllCategories, setIsSeeAllCategories] = useState(false);
     const tFooter = useScopedI18n('footer');
 
@@ -16,7 +19,7 @@ const Footer = () => {
             <p className="text-base md:text-lg text-white font-semibold pb-4">{tFooter('categoriesList')}</p>
             {categories.slice(0, 3).map((category) => (
                 <div key={category.id}>
-                    <FooterLink href={`/category/${category.id}`} text={category.name} />
+                    <FooterLink href={`/category/${category.categoryId}`} text={category.name} />
                 </div>
             ))}
             {categories.length > 3 && (
@@ -44,7 +47,7 @@ const Footer = () => {
                         <div>
                             {categories.slice(3).map((category) => (
                                 <div key={category.id}>
-                                    <FooterLink href={`/category/${category.id}`} text={category.name} />
+                                    <FooterLink href={`/category/${category.categoryId}`} text={category.name} />
                                 </div>
                             ))}
                         </div>

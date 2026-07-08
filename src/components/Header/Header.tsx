@@ -1,16 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useProductsStore } from '@/stores';
+import { useSearchStore } from '@/stores';
 import Drawer from './Drawer';
 import OutsideClickHandler from 'react-outside-click-handler';
 import { Logo, StoreButton, SearchBox } from "@/components";
 import { usePathname } from "next/navigation";
+import type { ICategory } from '@/stores/products-store';
 
-const Header = () => {
+interface HeaderProps {
+    categories?: ICategory[];
+}
+
+const Header = ({ categories = [] }: HeaderProps) => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-    const categories = useProductsStore((state) => state.categories) || [];
-    const setSearchTerm = useProductsStore((state) => state.setSearchTerm);
+    const setSearchTerm = useSearchStore((state) => state.setSearchTerm);
 
     const pathname = usePathname();
     const categoryId = pathname.split('/').pop();
@@ -78,7 +82,7 @@ const Header = () => {
                 </div>
                 {isDrawerOpen && (
                     <OutsideClickHandler onOutsideClick={toggleDrawer}>
-                        <Drawer onClose={toggleDrawer} />
+                        <Drawer categories={categories} onClose={toggleDrawer} />
                     </OutsideClickHandler>
                 )}
             </div>

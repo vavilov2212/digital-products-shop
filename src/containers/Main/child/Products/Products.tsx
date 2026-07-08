@@ -1,10 +1,12 @@
 'use client';
 
 import React, {useEffect, useMemo} from 'react';
-import {IProduct, useProductsStore} from '@/stores/products-store';
 import Image from 'next/image';
+import Link from 'next/link';
+import type {IProduct} from '@/stores/products-store';
+import {useProductsStore} from '@/providers';
+import {useSearchStore} from '@/stores';
 import {useScopedI18n} from '@/locales/client';
-import {ErrorPlaceholder, Spinner} from '@/components';
 import img_placeholder from "@/assets/img_placeholder.png";
 import {DEFAULT_CURRENCY} from "@/constants";
 
@@ -15,7 +17,12 @@ const PAGE_SIZE_OPTIONS = [
 ];
 
 export default function Products() {
-    const { products, searchTerm, loadingCounter, error, currentPage, pageSize, setCurrentPage, setPageSize } = useProductsStore();
+    const products = useProductsStore((state) => state.products);
+    const currentPage = useProductsStore((state) => state.currentPage);
+    const pageSize = useProductsStore((state) => state.pageSize);
+    const setCurrentPage = useProductsStore((state) => state.setCurrentPage);
+    const setPageSize = useProductsStore((state) => state.setPageSize);
+    const searchTerm = useSearchStore((state) => state.searchTerm);
     const tProducts = useScopedI18n('products');
 
     useEffect(() => {
@@ -23,10 +30,6 @@ export default function Products() {
     }, [searchTerm, setCurrentPage]);
 
     const generateListingURL = (product: IProduct) => `/l/${product.productId}`;
-
-    const handleProductClick = (product: IProduct) => {
-        window.location.href = generateListingURL(product);
-    };
 
     const filteredProducts = useMemo(() => {
         return products
@@ -92,14 +95,6 @@ export default function Products() {
         pageNumbers.push(totalPages);
     }
 
-    if (error) {
-        return <ErrorPlaceholder />;
-    }
-
-    if (loadingCounter) {
-        return <Spinner />;
-    }
-
     if (!filteredProducts.length) {
         return <p className="text-lg text-center text-gray-600">{tProducts('notFound')}</p>;
     }
@@ -108,9 +103,8 @@ export default function Products() {
         <>
             <ul className="grid grid-cols-1 sm:grid-cols-listing_card_2 md:grid-cols-listing_card_3 lg:grid-cols-listing_card_4 xl:grid-cols-listing_card_5 gap-5 justify-center product-list">
                 {paginatedProducts.map((product) => (
-                    <li key={product.id} className="block w-full min-h-[210px] bg-[#FEFEFE] rounded-lg overflow-hidden cursor-pointer shadow-c-sm"
-                        onClick={() => handleProductClick(product)}>
-                            <div className="product-link">
+                    <li key={product.id} className="block w-full min-h-[210px] bg-[#FEFEFE] rounded-lg overflow-hidden cursor-pointer shadow-c-sm">
+                        <Link href={generateListingURL(product)} className="product-link">
                                 <div className="product-card">
                                     <div className="aspect-w-1 aspect-h-1 relative bg-white border-b border-gray-200">
                                         <Image unoptimized src={product.imageUrl || img_placeholder} alt={product.label} fill={true}
@@ -123,7 +117,7 @@ export default function Products() {
                                         </p>
                                     </div>
                                 </div>
-                            </div>
+                        </Link>
                     </li>
                 ))}
             </ul>
