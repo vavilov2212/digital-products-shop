@@ -48,6 +48,11 @@ export default withAuth(
       provider: "postgresql",
       url: postgresqlUrl,
       useMigrations: true,
+      // this is called by Keystone on start, or when connect() is called in script.ts
+    onConnect: async context => {
+      console.log('(keystone.ts)', 'onConnect')
+      await seedDemoData(context);
+    },
     },
     lists,
     session,
