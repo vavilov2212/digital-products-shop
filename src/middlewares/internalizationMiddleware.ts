@@ -8,7 +8,7 @@ export const i18nConfig: Parameters<typeof createI18nMiddleware>[0] = {
   locales: i18n.locales,
   defaultLocale: i18n.defaultLocale,
   urlMappingStrategy: 'rewrite',
-  resolveLocaleFromRequest: () => 'ru',
+  resolveLocaleFromRequest: () => i18n.defaultLocale,
 } as const;
 
 const I18nMiddleware = createI18nMiddleware(i18nConfig);

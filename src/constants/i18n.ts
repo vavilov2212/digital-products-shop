@@ -1,2 +1,2 @@
 export const locales = ['en', 'ru'] as const;
-export const defaultLocale = 'ru';
+export const defaultLocale = 'en';

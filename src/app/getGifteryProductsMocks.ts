@@ -2,10 +2,10 @@ export async function getGifteryProducts(MOCK_CASE: number) {
 
     switch (MOCK_CASE) {
         case 1:
-            // Кейс 1: 0 продуктов
+            // Case 1: 0 products
             return [];
         case 2:
-            // Кейс 2: 3 продукта
+            // Case 2: 3 products
             return [
                 {
                     id: "1",
@@ -42,7 +42,7 @@ export async function getGifteryProducts(MOCK_CASE: number) {
                 }
             ];
         case 3:
-            // Кейс 3: 3 старых продукта + 2 новых
+            // Case 3: 3 existing products + 2 new
             return [
                 {
                     id: "1",
@@ -101,7 +101,7 @@ export async function getGifteryProducts(MOCK_CASE: number) {
                 }
             ];
         case 4:
-            // Кейс 4: предыдущие 5 продуктов с обновлённым описанием
+            // Case 4: previous 5 products with updated description
             return [
                 {
                     id: "1",
@@ -160,7 +160,7 @@ export async function getGifteryProducts(MOCK_CASE: number) {
                 }
             ];
         case 5:
-            // Кейс 5: только один продукт из тех, что уже были
+            // Case 5: only one product from those that already existed
             return [
                 {
                     id: "3",

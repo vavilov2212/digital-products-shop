@@ -42,15 +42,15 @@ const CartItemBox: React.FC<CartItemBoxProps> = ({ cartItems }) => {
                         <div
                             className="min-w-[90px] h-[32px] border border-primary rounded-[2px] flex justify-between items-center">
                             <button
-                                onClick={() => handleQuantityChange(cartItem.id, -1)} // Уменьшить количество
-                                className={`w-[32px] h-[32px] bg-primary text-white rounded-l-sm flex justify-center items-center text-xl ${cartItem.quantity === 1 ? 'opacity-50 cursor-not-allowed' : ''}`} // Дизейблим кнопку при 1
+                                onClick={() => handleQuantityChange(cartItem.id, -1)} // Decrease quantity
+                                className={`w-[32px] h-[32px] bg-primary text-white rounded-l-sm flex justify-center items-center text-xl ${cartItem.quantity === 1 ? 'opacity-50 cursor-not-allowed' : ''}`} // Disable button at 1
                                 disabled={cartItem.quantity === 1}
                             >
                                 -
                             </button>
                             <span className="text-sm font-medium text-[#4A4A4A] mx-3">{cartItem.quantity}</span>
                             <button
-                                onClick={() => handleQuantityChange(cartItem.id, 1)} // Увеличить количество
+                                onClick={() => handleQuantityChange(cartItem.id, 1)} // Increase quantity
                                 className="w-[32px] h-[32px] bg-primary text-white rounded-r-sm flex justify-center items-center text-xl"
                             >
                                 +
