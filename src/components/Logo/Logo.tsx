@@ -23,7 +23,7 @@ const Logo: React.FC<LogoProps> = ({location}) => {
             alt: 'Drawer logo',
         },
         footer: {
-            src: '/digital-products-shop-logo.svg',
+            src: '/digital-products-shop-logo-dark-theme.svg',
             width: 160,
             height: 40,
             alt: 'Footer logo',

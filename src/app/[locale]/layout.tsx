@@ -39,7 +39,8 @@ export default async function RootLayout({
   return (
       <html lang="en">
       <body className={inter.className}>
-      <link rel="icon" href="/wilma_graph_logo_dark.svg" sizes="any" />
+      <link rel="icon" href="/digital-products-shop-graph-logo.svg" sizes="any" media="(prefers-color-scheme: light)" />
+      <link rel="icon" href="/digital-products-shop-graph-logo-dark-theme.svg" sizes="any" media="(prefers-color-scheme: dark)" />
       <LocaleProvider locale={locale}>
       <div className="">
           <div className="  sticky  top-0 z-50 ">
