@@ -11,19 +11,19 @@ interface LogoProps {
 const Logo: React.FC<LogoProps> = ({location}) => {
     const logoConfig = {
         header: {
-            src: '/wilma_logo_dark.svg',
+            src: '/digital-products-shop-logo.svg',
             width: 160,
             height: 40,
             alt: 'Header logo',
         },
         drawer: {
-            src: '/wilma_graph_logo_dark.svg',
+            src: '/digital-products-shop-graph-logo.svg',
             width: 24,
             height: 24,
             alt: 'Drawer logo',
         },
         footer: {
-            src: '/wilma_logo_light.svg',
+            src: '/digital-products-shop-logo.svg',
             width: 160,
             height: 40,
             alt: 'Footer logo',
