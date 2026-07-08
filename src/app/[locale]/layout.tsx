@@ -12,7 +12,7 @@ import { toPlainObject } from '@/utils';
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata = {
-  title: 'Wilma Digital',
+  title: 'Digital Products Shop',
   description: '',
 };
 
