@@ -1,7 +1,7 @@
 import { SyncedClientStore } from '@/containers/SyncedClientStore/SyncedClientStore';
 import {keystoneContext} from "context";
 import {MainUI} from "@/containers";
-import { ICategory, IProduct, defaultInitState } from '@/stores/products-store';
+import type { ICategory, IProduct, ProductState } from '@/stores/products-store';
 import { getScopedI18n } from '@/locales/server';
 
 interface CategoryPageProps {
@@ -12,10 +12,10 @@ interface CategoryPageProps {
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-const serverStore = defaultInitState;
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
     const { id } = params;
+    const serverStore: Partial<ProductState> = { error: null, currentPage: 1 };
     const tProducts = await getScopedI18n('products');
 
     let categoryName = '';

@@ -1,14 +1,14 @@
 import {MainUI} from '@/containers';
 import {SyncedClientStore} from '@/containers/SyncedClientStore/SyncedClientStore';
-import {defaultInitState} from '@/stores/products-store';
+import type {ProductState} from '@/stores/products-store';
 import {getProducts} from "@/app/actions";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const serverStore = defaultInitState;
-
 export default async function Home() {
+  const serverStore: Partial<ProductState> = { error: null, currentPage: 1 };
+
   try {
     serverStore.products = await getProducts();
   } catch (error) {

@@ -1,14 +1,14 @@
 import {ProductUI} from "@/containers";
 import {keystoneContext} from "context";
 import {SyncedClientStore} from "@/containers/SyncedClientStore/SyncedClientStore";
-import { IProduct, defaultInitState } from '@/stores/products-store';
+import type { IProduct, ProductState } from '@/stores/products-store';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-const serverStore = defaultInitState;
 
 export default async function ProductPage({params}: { params: { id: string } }) {
     const {id} = params;
+    const serverStore: Partial<ProductState> = { error: null };
 
     try {
       serverStore.product = await keystoneContext.query.Product.findOne({

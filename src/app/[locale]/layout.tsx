@@ -9,7 +9,7 @@ import {
   LocaleProvider,
 } from '@/providers';
 import {SyncedClientStore} from "@/containers/SyncedClientStore/SyncedClientStore";
-import { ICategory, IProduct, defaultInitState } from '@/stores/products-store';
+import type { ICategory, ProductState } from '@/stores/products-store';
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -17,12 +17,11 @@ export const metadata = {
   title: 'Wilma Digital',
   description: '',
 };
-const serverStore = defaultInitState;
-
 export default async function RootLayout({
   children,
   params: { locale },
 }: LayoutProps) {
+  const serverStore: Partial<ProductState> = {};
 
   try {
     serverStore.categories = await keystoneContext.query.Category.findMany({

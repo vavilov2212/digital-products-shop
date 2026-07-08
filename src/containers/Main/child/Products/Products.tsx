@@ -22,7 +22,6 @@ export default function Products() {
         setCurrentPage(1);
     }, [searchTerm, setCurrentPage]);
 
-    console.log(products, 96)
     const generateListingURL = (product: IProduct) => `/l/${product.productId}`;
 
     const handleProductClick = (product: IProduct) => {

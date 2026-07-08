@@ -76,7 +76,7 @@ async function getGifteryProducts() {
     throw new Error('No products found in Giftery API');
 }
 
-export async function getProducts() {
+async function syncProductsWithGiftery() {
 
     await getCategories();
 
@@ -205,7 +205,14 @@ export async function getProducts() {
             where: productsToDelete.map((id) => ({ id })),
         });
     }
+}
 
+export async function getProducts() {
+    try {
+        await syncProductsWithGiftery();
+    } catch (error) {
+        console.error('Giftery sync failed, serving products from the database:', (error as Error).message);
+    }
 
     return await keystoneContext.sudo().query.Product.findMany({
         orderBy: { productId: 'asc' },
