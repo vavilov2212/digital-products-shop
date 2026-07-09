@@ -31,12 +31,16 @@ type Session = {
 const isAdmin = ({ session }: { session?: Session }) =>
   Boolean(session?.data.isAdmin);
 
-// for a stateless session, a SESSION_SECRET should always be provided
-//   especially in production (statelessSessions will throw if SESSION_SECRET is undefined)
-// let sessionSecret = process.env.SESSION_SECRET;
-// if (!sessionSecret && process.env.NODE_ENV !== 'production') {
-const sessionSecret = randomBytes(32).toString("hex");
-// }
+// for a stateless session, a stable SESSION_SECRET must be provided in
+//   production: a per-process random secret invalidates every admin session
+//   on each restart / cold start (scale-to-zero hosting restarts constantly)
+let sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET must be set in production (openssl rand -hex 32)");
+  }
+  sessionSecret = randomBytes(32).toString("hex");
+}
 
 // withAuth is a function we can use to wrap our base configuration
 const { withAuth } = createAuth({
@@ -72,7 +76,7 @@ const sessionMaxAge = 60 * 60 * 24 * 30;
 // you can find out more at https://keystonejs.com/docs/apis/session#session-api
 const session = statelessSessions({
   maxAge: sessionMaxAge,
-  secret: sessionSecret!,
+  secret: sessionSecret,
 });
 
 export { withAuth, session, type Session, isAdmin };

@@ -9,10 +9,15 @@ ENV KEYSTONE_TELEMETRY_DISABLED=1
 
 ENV NODE_ENV=production
 ENV HOSTNAME="0.0.0.0"
-ENV PORT=4000
+# PORT is intentionally not set: Keystone reads process.env.PORT at runtime,
+# so the platform (Cloud Run injects PORT=8080) controls it. For local runs:
+# docker run -e PORT=8080 -p 8080:8080 ...
 
 # Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-RUN apk add --no-cache zip curl gcompat libc6-compat
+RUN apk add --no-cache zip curl gcompat libc6-compat openssl
+# Prisma 4's musl engines link against OpenSSL 1.1, which node:20-alpine no
+# longer ships — same workaround as the dev image.
+RUN apk add --no-cache libssl1.1 --repository=http://dl-cdn.alpinelinux.org/alpine/v3.16/main
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -30,10 +35,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-RUN cat .env || true
-
 RUN \
-  if [ -f package-lock.json ]; then npm run keystone:build; \
+  if [ -f package-lock.json ]; then SESSION_SECRET=build-time-only-dummy-secret-0000 npm run keystone:build; \
   else echo "Lockfile not found." && exit 1; \
   fi
 
@@ -45,6 +48,6 @@ COPY . .
 COPY --from=deps ./app/node_modules ./node_modules
 COPY --from=builder ./app/.keystone ./.keystone
 
-EXPOSE $PORT
+EXPOSE 8080
 
 CMD ["npm", "run", "keystone:start"]

@@ -1,47 +1,52 @@
 import {keystoneContext} from "context";
 import {MainUI} from "@/containers";
-import {ErrorPlaceholder} from '@/components';
 import {ProductsStoreProvider} from '@/providers';
 import type { ICategory, IProduct } from '@/stores/products-store';
 import { getScopedI18n } from '@/locales/server';
 import { toPlainObject } from '@/utils';
+import { setStaticParamsLocale } from 'next-international/server';
+import { locales } from '@/constants/i18n';
 
 interface CategoryPageProps {
     params: {
+        locale: string;
         id: string;
     };
 }
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+// See src/app/[locale]/page.tsx for the ISR/error-handling rationale.
+export const revalidate = 86400;
+export const dynamicParams = true; // categories added after build render on demand
+
+export async function generateStaticParams() {
+    const categories = await keystoneContext.query.Category.findMany({
+        query: 'categoryId',
+    }) as Pick<ICategory, 'categoryId'>[];
+
+    return locales.flatMap((locale) =>
+        categories.map(({ categoryId }) => ({ locale, id: categoryId }))
+    );
+}
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
-    const { id } = params;
+    const { locale, id } = params;
+    setStaticParamsLocale(locale);
     const tProducts = await getScopedI18n('products');
-    const tCommon = await getScopedI18n('common');
 
-    let products: IProduct[];
-    let category: ICategory | null;
+    const products = toPlainObject(await keystoneContext.query.Product.findMany({
+        where: {
+            category: {
+                some: { categoryId: { equals: id } }
+            }
+        },
+        orderBy: { productId: 'asc' },
+        query: 'id label description price imageUrl productId',
+    }) as IProduct[]);
 
-    try {
-        products = toPlainObject(await keystoneContext.query.Product.findMany({
-            where: {
-                category: {
-                    some: { categoryId: { equals: id } }
-                }
-            },
-            orderBy: { productId: 'asc' },
-            query: 'id label description price imageUrl productId',
-        }) as IProduct[]);
-
-        category = toPlainObject(await keystoneContext.query.Category.findOne({
-            where: { categoryId: id },
-            query: 'id name categoryId',
-        }) as ICategory | null);
-    } catch (error) {
-        console.error('Error fetching category page data:', error);
-        return <ErrorPlaceholder message={tCommon('somethingWentWrong')} />;
-    }
+    const category = toPlainObject(await keystoneContext.query.Category.findOne({
+        where: { categoryId: id },
+        query: 'id name categoryId',
+    }) as ICategory | null);
 
     if (!category?.name) {
       return (

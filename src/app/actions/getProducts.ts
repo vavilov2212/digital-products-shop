@@ -76,7 +76,7 @@ async function getGifteryProducts() {
     throw new Error('No products found in Giftery API');
 }
 
-async function syncProductsWithGiftery() {
+export async function syncProductsWithGiftery() {
 
     await getCategories();
 
@@ -207,13 +207,10 @@ async function syncProductsWithGiftery() {
     }
 }
 
+// Pure DB read: the Giftery sync is NOT called here — pages are statically
+// cached (ISR), so external APIs must stay off the render path (Guardrail 4,
+// tech-debt #9). Sync runs on demand via POST /api/sync-giftery.
 export async function getProducts() {
-    try {
-        await syncProductsWithGiftery();
-    } catch (error) {
-        console.error('Giftery sync failed, serving products from the database:', (error as Error).message);
-    }
-
     return await keystoneContext.sudo().query.Product.findMany({
         orderBy: { productId: 'asc' },
         query: `

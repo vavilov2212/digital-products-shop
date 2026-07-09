@@ -24,6 +24,7 @@ if (isDev) {
 }
 
 const {
+  DATABASE_URL,
   S3_BUCKET_NAME,
   S3_REGION,
   S3_ACCESS_KEY_ID,
@@ -33,14 +34,17 @@ const {
   DB_USER,
   DB_HOST,
   DB_PORT,
+  KEYSTONE_PUBLIC_URL,
 } = process.env;
 
 /*
- * PostgreSQL connect pattern:
- * postgres://<user>:<password>@<server>:<port>/<dbname>
+ * A full DATABASE_URL (managed Postgres: sslmode/pooling params live in the URL
+ * itself) takes precedence; the discrete DB_* vars remain for the docker-compose
+ * dev flow. Never log the resolved URL — it contains credentials.
  */
-const postgresqlUrl = `postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}`;
-console.log("postgresqlUrl", postgresqlUrl);
+const postgresqlUrl =
+  DATABASE_URL ||
+  `postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}`;
 
 export default withAuth(
   config({
@@ -50,8 +54,14 @@ export default withAuth(
       useMigrations: true,
       // this is called by Keystone on start, or when connect() is called in script.ts
     onConnect: async context => {
-      console.log('(keystone.ts)', 'onConnect')
-      await seedDemoData(context);
+      // Keystone restarts on every cold start in production (scale-to-zero
+      // hosting), so seeding must be opt-in per environment.
+      if (process.env.SEED_ON_STARTUP === 'true') {
+        console.log('(keystone.ts)', 'onConnect: SEED_ON_STARTUP=true — running seedDemoData');
+        await seedDemoData(context);
+      } else {
+        console.log('(keystone.ts)', 'onConnect: SEED_ON_STARTUP not set — skipping seed');
+      }
     },
     },
     lists,
@@ -62,22 +72,28 @@ export default withAuth(
 
     graphql: {
       cors: { origin: "*" },
+      // The GraphQL playground is intentionally public in production
+      // (Apollo turns both off when NODE_ENV=production otherwise).
+      playground: true,
+      apolloConfig: {
+        introspection: true,
+      },
     },
     storage: {
       s3: {
         kind: "s3",
         type: "image",
         preserve: false,
-        bucketName: S3_BUCKET_NAME as string,
-        region: S3_REGION as string,
-        accessKeyId: S3_ACCESS_KEY_ID as string,
-        secretAccessKey: S3_SECRET_ACCESS_KEY as string,
+        bucketName: S3_BUCKET_NAME ?? "unused",
+        region: S3_REGION ?? "unused",
+        accessKeyId: S3_ACCESS_KEY_ID ?? "unused",
+        secretAccessKey: S3_SECRET_ACCESS_KEY ?? "unused",
       },
       local: {
         kind: "local",
         type: "image",
         preserve: false,
-        generateUrl: (path) => `http://localhost:4000/images${path}`,
+        generateUrl: (path) => `${KEYSTONE_PUBLIC_URL || "http://localhost:4000"}/images${path}`,
         serverRoute: {
           path: "/images",
         },

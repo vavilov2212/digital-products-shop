@@ -15,7 +15,7 @@ docker compose -f docker-compose.dev.yml up -d
 
 - Конфиг окружения: `.env.local` (шаблон — `.env.example`). Внутри docker `DB_HOST=postgres-digital-products-shop`, при запуске на хосте — `localhost`.
 - `./src` примонтирован в контейнер next — правки фронта хот-релоадятся. Keystone монтирует только `./public`: серверные правки Keystone требуют пересборки/рестарта контейнера.
-- Seed (21 товар, 4 категории) выполняется автоматически при старте Keystone.
+- Seed (21 товар, 4 категории) выполняется при старте Keystone, только если `SEED_ON_STARTUP=true` (dev-compose ставит его сам; в production флаг не задаётся).
 
 ## Запуск на хосте (альтернатива)
 
@@ -34,6 +34,10 @@ npm run test:smoke        # smoke-тест витрины (нужен запущ
 ```
 
 Стейт-менеджмент: серверные данные — через `ProductsStoreProvider` (per-request store) или props; глобальный zustand — только для клиентского UI (search-store, cart-store). Детали и запреты — в POST_MORTEM_REFACTOR.md.
+
+## Деплой (production)
+
+Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/GraphQL) + Neon (Postgres). Архитектура, env-переменные и runbook — в `DEPLOYMENT.md`. Обновление кэша страниц после правок в админке: `POST /api/revalidate?secret=...`; синк с Giftery — вручную через `POST /api/sync-giftery` (не на render path).
 
 ## Диагностика
 

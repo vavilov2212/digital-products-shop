@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci --legacy-peer-deps
+
+      # Generates node_modules/.keystone types + Prisma client without a DB
+      - run: npx keystone postinstall
+
+      - run: npm run typecheck
+
+      # Pre-existing repo-wide stylistic lint debt (POST_MORTEM tech-debt #10):
+      # report but don't block until it's paid down.
+      - run: npm run lint
+        continue-on-error: true

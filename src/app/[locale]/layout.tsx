@@ -8,8 +8,13 @@ import {
 } from '@/providers';
 import type { ICategory } from '@/stores/products-store';
 import { toPlainObject } from '@/utils';
+import { getStaticParams } from '@/locales/server';
 
 const inter = Inter({ subsets: ["latin"] });
+
+export function generateStaticParams() {
+  return getStaticParams();
+}
 
 export const metadata = {
   title: 'Digital Products Shop',
@@ -25,16 +30,13 @@ export default async function RootLayout({
   children,
   params: { locale },
 }: RootLayoutProps) {
-  let categories: ICategory[] = [];
-
-  try {
-    categories = toPlainObject(await keystoneContext.query.Category.findMany({
-      query: 'id name categoryId',
-       orderBy: { categoryId: 'asc' }
-    }) as ICategory[]);
-  } catch (error) {
-    console.error('Error fetching categories:', error);
-  }
+  // No try/catch: pages are statically cached (ISR). A failed fetch must
+  // throw so Next.js keeps serving the previous good page instead of caching
+  // a page with an empty header/footer for the whole revalidate window.
+  const categories: ICategory[] = toPlainObject(await keystoneContext.query.Category.findMany({
+    query: 'id name categoryId',
+    orderBy: { categoryId: 'asc' }
+  }) as ICategory[]);
 
   return (
       <html lang="en">

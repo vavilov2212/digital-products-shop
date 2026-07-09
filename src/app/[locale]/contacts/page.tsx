@@ -1,5 +1,9 @@
 import {ContactsUI} from "@/containers";
+import {setStaticParamsLocale} from 'next-international/server';
 
-export default async function Contacts() {
+export const revalidate = 86400;
+
+export default async function Contacts({ params: { locale } }: { params: { locale: string } }) {
+    setStaticParamsLocale(locale);
     return <ContactsUI/>
 }

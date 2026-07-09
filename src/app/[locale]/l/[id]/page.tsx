@@ -1,30 +1,42 @@
 import {ProductUI} from "@/containers";
 import {keystoneContext} from "context";
-import {ErrorPlaceholder} from '@/components';
 import {ProductsStoreProvider} from '@/providers';
 import type { IProduct } from '@/stores/products-store';
 import { getScopedI18n } from '@/locales/server';
 import { toPlainObject } from '@/utils';
+import { setStaticParamsLocale } from 'next-international/server';
+import { locales } from '@/constants/i18n';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+interface ProductPageProps {
+    params: {
+        locale: string;
+        id: string;
+    };
+}
 
-export default async function ProductPage({params}: { params: { id: string } }) {
-    const {id} = params;
+// See src/app/[locale]/page.tsx for the ISR/error-handling rationale.
+export const revalidate = 86400;
+export const dynamicParams = true; // products added after build render on demand
+
+export async function generateStaticParams() {
+    const products = await keystoneContext.query.Product.findMany({
+        query: 'productId',
+    }) as Pick<IProduct, 'productId'>[];
+
+    return locales.flatMap((locale) =>
+        products.map(({ productId }) => ({ locale, id: productId }))
+    );
+}
+
+export default async function ProductPage({ params }: ProductPageProps) {
+    const { locale, id } = params;
+    setStaticParamsLocale(locale);
     const tProduct = await getScopedI18n('product');
-    const tCommon = await getScopedI18n('common');
 
-    let product: IProduct | null;
-
-    try {
-      product = toPlainObject(await keystoneContext.query.Product.findOne({
+    const product = toPlainObject(await keystoneContext.query.Product.findOne({
         where: { productId: id },
         query: 'id label description price imageUrl currency { code } productId',
-      }) as IProduct | null);
-    } catch (error) {
-      console.error('Error fetching product with id:', id, error);
-      return <ErrorPlaceholder message={tCommon('somethingWentWrong')} />;
-    }
+    }) as IProduct | null);
 
     if (!product) {
       return (

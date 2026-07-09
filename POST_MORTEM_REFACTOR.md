@@ -222,3 +222,30 @@ serverStore.products = await getProducts();
 После первого прохода пользователь отметил, что смысл текстов (order procedure / return policy / personal data) устраивает, но попросил переформулировать формулировки в обеих locale, чтобы они меньше буквально совпадали с исходным (Wilma-версии) текстом при сохранении смысла. Оба словаря (`en.ts`, `ru.ts`) переписаны второй раз с другой структурой предложений и заголовков, сохраняя те же ключи и тот же набор условий/пунктов.
 
 ---
+
+## Сессия 2026-07-09 — Production-деплой на free tier: ISR-конверсия, hardening Keystone, runbook
+
+**Задача:** подготовить деплой за $0: Vercel (Next.js) + Google Cloud Run (Keystone) + Neon (Postgres). Полный runbook — `DEPLOYMENT.md`.
+
+**Ключевой архитектурный факт (важно для любых будущих обсуждений деплоя):** витрина НЕ ходит в Keystone по HTTP — страницы используют in-process `keystoneContext` (`context.ts`) и обращаются к Postgres напрямую через Prisma. Keystone-сервер в проде нужен только как админка + публичный GraphQL playground; его cold start (scale-to-zero) ни на что пользовательское не влияет.
+
+**Сделано** (верифицировано: `tsc --noEmit` чистый, smoke зелёный, `next build` — все 10 роутов `●` SSG/ISR, 75 страниц; полный цикл stale→revalidate→fresh проверен curl'ом против production-сборки):
+- **ISR-конверсия**: `force-dynamic`/`revalidate 0` → `revalidate = 86400` на всех страницах; `generateStaticParams` (locales × productId/categoryId); try/catch→ErrorPlaceholder удалён из страниц (ошибка должна ЛЕТЕТЬ — см. guardrail 16), взамен `src/app/[locale]/error.tsx`.
+- **Giftery-синк убран с render path** (закрыт техдолг №9): `getProducts()` — чистое чтение БД; синк — `POST /api/sync-giftery` (Bearer `REVALIDATE_SECRET`). Обновление ISR-кэша — `POST /api/revalidate?secret=...`.
+- **Keystone hardening**: `DATABASE_URL` приоритетнее DB_*; удалён `console.log` с креденшалами; `SESSION_SECRET` обязателен в production (иначе randomBytes на каждый старт ронял сессии админки); seed только при `SEED_ON_STARTUP=true` (dev-compose ставит сам); playground+introspection явно включены в prod; `STORAGE_KIND` оверрайдит выбор s3/local.
+- CI/CD: `.github/workflows/ci.yml` (PR: postinstall+typecheck), `deploy-keystone.yml` (push в master → Cloud Run).
+
+### Новые Guardrails
+15. **Каждая страница в `src/app/[locale]` обязана вызывать `setStaticParamsLocale(params.locale)` первой строкой.** Без этого `next-international` резолвит locale через `headers()` и МОЛЧА возвращает страницу в dynamic-рендеринг — снятие `force-dynamic` само по себе ничего не статикует. Проверка: в выводе `next build` роут должен быть `●`, а не `λ`.
+16. **В ISR-страницах запрещён паттерн try/catch → рендер ошибки.** Пойманная ошибка кэшируется как обычная страница на весь revalidate-интервал. Ошибка должна лететь: при фоновой ревалидации Next сохранит stale-страницу, при первом рендере сработает `error.tsx` (не кэшируется), при билде — упадёт билд (громко).
+
+### Pitfall 3.12 «Prisma migrate падает в production-образе, хотя dev-образ работает»
+Симптом: `Error: Could not parse migration engine response: SyntaxError: Unexpected token 'E', "Error load"...`. Реальная причина (видна при прямом запуске бинарника): `Error loading shared library libssl.so.1.1` — musl-движки Prisma 4 слинкованы с OpenSSL 1.1, а `node:20-alpine` ставит только OpenSSL 3. Dev-Dockerfile уже содержал воркэраунд (`apk add libssl1.1 --repository=.../alpine/v3.16/main`), prod-Dockerfile — нет. Урок: при двух Dockerfile'ах на один сервис любые apk/системные фиксы сверять между ними; диагностировать через запуск `node_modules/@prisma/engines/migration-engine*` напрямую, а не по обёрнутой JSON-ошибке.
+
+### Pitfall 3.11 «On-demand revalidate — блокирующий ре-рендер, а не stale-while-revalidate»
+Проверено вживую: при недоступной БД time-based ревалидация тихо оставляет stale-страницу, а вот `revalidatePath()` помечает страницу под **блокирующий** ре-рендер — следующий запрос отдаст 500, пока БД не вернётся (самолечится первым успешным рендером, редеплой не нужен). Вывод: не дёргать `/api/revalidate` во время проблем с БД; подробности в `DEPLOYMENT.md` → Operations.
+
+### Остаточный техдолг сессии
+- №9 закрыт (синк вне render path). №1 (валидный Giftery-ключ) actual.
+- `schema/Order.ts` `access: allowAll` + публичный GraphQL endpoint = заказы с email'ами читаемы кем угодно. Осознанно принято для демо (см. DEPLOYMENT.md → Security notes); закрыть до реального трафика.
+- Облачное провижининг (Neon, GCP, Vercel) — ручные шаги по DEPLOYMENT.md, на момент сессии не выполнены.

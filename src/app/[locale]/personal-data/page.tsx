@@ -1,6 +1,10 @@
 import {PersonalDataUI} from "@/containers";
+import {setStaticParamsLocale} from 'next-international/server';
 
-export default async function PersonalData() {
+export const revalidate = 86400;
+
+export default async function PersonalData({ params: { locale } }: { params: { locale: string } }) {
+    setStaticParamsLocale(locale);
     return (
         <PersonalDataUI/>
     );
