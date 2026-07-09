@@ -1,0 +1,14 @@
+# One-off remote build of the Keystone image on Cloud Build — fallback for
+# when a local `docker push` from Cloud Shell is flaky. Usage (see DEPLOYMENT.md):
+#   gcloud builds submit --config cloudbuild.initial.yaml .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - docker/production/Dockerfile.keystone
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/shop/keystone:initial
+      - .
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/shop/keystone:initial

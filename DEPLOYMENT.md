@@ -43,6 +43,9 @@ gcloud auth configure-docker us-central1-docker.pkg.dev
 docker build -f docker/production/Dockerfile.keystone \
   -t us-central1-docker.pkg.dev/<PROJECT_ID>/shop/keystone:initial .
 docker push us-central1-docker.pkg.dev/<PROJECT_ID>/shop/keystone:initial
+# If the push fails with a network error from Cloud Shell (e.g. "connection
+# refused"), retry it; if it keeps failing, build remotely instead:
+#   gcloud builds submit --config cloudbuild.initial.yaml .
 
 gcloud run deploy keystone-admin \
   --image us-central1-docker.pkg.dev/<PROJECT_ID>/shop/keystone:initial \
