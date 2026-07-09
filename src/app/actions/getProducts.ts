@@ -1,9 +1,9 @@
 import { keystoneContext } from 'context';
 import {
     ALLOWED_CATEGORIES, CATEGORY_ID_SERVICES, CATEGORY_ID_SOFTWARE,
-    CLIENT_ID,
+    SUPPLIER_CLIENT_ID,
     EXCLUDE_IDS_FROM_CATEGORY_153,
-    GIFTERY_API_URL,
+    SUPPLIER_API_URL,
     MOVE_IDS_TO_CATEGORY_82
 } from "@/constants";
 import { getCategories } from "@/app/actions";
@@ -11,7 +11,7 @@ import { ICategory, IProduct } from "@/stores/products-store";
 import { generateSig } from "@/utils";
 
 const CMD = 'getProducts';
-const SECRET_KEY = process.env.GIFTERY_SECRET_KEY;
+const SECRET_KEY = process.env.SUPPLIER_SECRET_KEY;
 const DATA = '[]';
 
 function filterProducts(products: any[]) {
@@ -47,14 +47,14 @@ async function getOrCreateCurrency(currencyCode: string, currencyName: string) {
 }
 
 
-async function getGifteryProducts() {
+async function getSupplierProducts() {
 
     if (!SECRET_KEY) {
-        throw new Error('GIFTERY_SECRET_KEY is not defined');
+        throw new Error('SUPPLIER_SECRET_KEY is not defined');
     }
 
     const sig = generateSig(CMD, DATA, SECRET_KEY);
-    const url = `${GIFTERY_API_URL}?cmd=${CMD}&id=${CLIENT_ID}&in=json&out=json&data=%5B%5D&sig=${sig}`;
+    const url = `${SUPPLIER_API_URL}?cmd=${CMD}&id=${SUPPLIER_CLIENT_ID}&in=json&out=json&data=%5B%5D&sig=${sig}`;
 
     const response = await fetch(url, {
         method: 'GET',
@@ -73,10 +73,10 @@ async function getGifteryProducts() {
         return filterProducts(data.data);
     }
 
-    throw new Error('No products found in Giftery API');
+    throw new Error('No products found in supplier API');
 }
 
-export async function syncProductsWithGiftery() {
+export async function syncProductsWithSupplier() {
 
     await getCategories();
 
@@ -87,11 +87,11 @@ export async function syncProductsWithGiftery() {
 
     const ksCategoriesMap = new Map(ksCategories.map((cat) => [cat.categoryId, cat]));
 
-    const gifteryProducts = await getGifteryProducts();
+    const supplierProducts = await getSupplierProducts();
 
     const rubCurrency = await getOrCreateCurrency('RUB', 'Ruble');
 
-    const gifteryProductMap = new Map(gifteryProducts.map((product) => [product.id, product]));
+    const supplierProductMap = new Map(supplierProducts.map((product) => [product.id, product]));
 
     const keystoneProducts = await keystoneContext.sudo().query.Product.findMany({
         orderBy: { productId: 'asc' },
@@ -120,23 +120,23 @@ export async function syncProductsWithGiftery() {
     const category82Id = ksCategoriesMap.get(CATEGORY_ID_SERVICES)?.id;
 
     keystoneProducts.forEach((product) => {
-        const gifteryProduct = gifteryProductMap.get(product.productId);
+        const supplierProduct = supplierProductMap.get(product.productId);
 
-        if (!gifteryProduct) {
+        if (!supplierProduct) {
             productsToDelete.push(product.id);
         } else {
-            let filteredCategories = gifteryProduct.categories
+            let filteredCategories = supplierProduct.categories
                 .filter((cat: number) => ALLOWED_CATEGORIES.includes(cat))
                 .map((cat: number) => ({ id: ksCategoriesMap.get(String(cat))?.id }))
                 .filter((category: ICategory) => category.id);
 
-            if (excludeFromCategory153.has(gifteryProduct.id)) {
+            if (excludeFromCategory153.has(supplierProduct.id)) {
                 filteredCategories = filteredCategories.filter(
                     (category: ICategory) => category.id !== ksCategoriesMap.get(CATEGORY_ID_SOFTWARE)?.id
                 );
             }
 
-            if (moveToCategory82.has(gifteryProduct.id) && category82Id) {
+            if (moveToCategory82.has(supplierProduct.id) && category82Id) {
                 filteredCategories.push({ id: category82Id });
             }
 
@@ -144,10 +144,10 @@ export async function syncProductsWithGiftery() {
             productsToUpdate.push({
                 where: { id: product.id },
                 data: {
-                    label: gifteryProduct.title,
-                    description: gifteryProduct.brief,
-                    price: getFirstNonZeroFace(gifteryProduct.faces),
-                    imageUrl: gifteryProduct.main_image.medium,
+                    label: supplierProduct.title,
+                    description: supplierProduct.brief,
+                    price: getFirstNonZeroFace(supplierProduct.faces),
+                    imageUrl: supplierProduct.main_image.medium,
                     currency: { connect: { id: rubCurrency.id } },
                     category: {
                         set: filteredCategories.map((category: ICategory) => ({ id: category.id }))
@@ -155,12 +155,12 @@ export async function syncProductsWithGiftery() {
                 },
             });
 
-            gifteryProductMap.delete(product.productId);
+            supplierProductMap.delete(product.productId);
         }
     });
 
 
-    productsToCreate.push(...(await Promise.all(Array.from(gifteryProductMap.values()).map(async (product) => {
+    productsToCreate.push(...(await Promise.all(Array.from(supplierProductMap.values()).map(async (product) => {
         const filteredCategories = product.categories
             .filter((cat: number) => {
                 if (cat === 153 && excludeFromCategory153.has(product.id)) {
@@ -207,9 +207,9 @@ export async function syncProductsWithGiftery() {
     }
 }
 
-// Pure DB read: the Giftery sync is NOT called here — pages are statically
+// Pure DB read: the supplier sync is NOT called here — pages are statically
 // cached (ISR), so external APIs must stay off the render path (Guardrail 4,
-// tech-debt #9). Sync runs on demand via POST /api/sync-giftery.
+// tech-debt #9). Sync runs on demand via POST /api/sync-supplier.
 export async function getProducts() {
     return await keystoneContext.sudo().query.Product.findMany({
         orderBy: { productId: 'asc' },

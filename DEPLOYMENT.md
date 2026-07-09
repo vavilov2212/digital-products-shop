@@ -76,8 +76,9 @@ Notes:
    |---|---|
    | `DATABASE_URL` | Neon **pooled** URL with `?sslmode=require&pgbouncer=true&connect_timeout=15` |
    | `SESSION_SECRET` | same value as Cloud Run (build imports auth.ts, which requires it) |
-   | `REVALIDATE_SECRET` | `openssl rand -hex 32` — protects `/api/revalidate` and `/api/sync-giftery` |
-   | `GIFTERY_SECRET_KEY` | Giftery B2B key (used by `/api/make-order` and the manual sync) |
+   | `REVALIDATE_SECRET` | `openssl rand -hex 32` — protects `/api/revalidate` and `/api/sync-supplier` |
+   | `SUPPLIER_API_URL` / `SUPPLIER_CLIENT_ID` / `SUPPLIER_SECRET_KEY` | B2B supplier API credentials (used by `/api/make-order` and the manual sync) |
+   | `SUPPLIER_IMAGE_DOMAIN` | supplier CDN host for product images (only needed after a real catalog sync) |
    | `STORAGE_KIND` | `local` |
 
 4. Vercel deploys automatically on every push via its GitHub integration.
@@ -108,7 +109,7 @@ gcloud iam service-accounts keys create key.json \
 |---|---|
 | Refresh site after editing content in admin | `curl -X POST "https://<site>/api/revalidate?secret=$REVALIDATE_SECRET"` |
 | Refresh a single page | `curl -X POST "https://<site>/api/revalidate?secret=...&path=/en/l/seed-0001"` |
-| Run Giftery catalog sync (needs valid key) | `curl -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://<site>/api/sync-giftery` — **replaces** the local catalog with Giftery's, deletions included |
+| Run supplier catalog sync (needs valid key) | `curl -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" https://<site>/api/sync-supplier` — **replaces** the local catalog with the supplier's, deletions included |
 | Watch Keystone logs | `gcloud run services logs read keystone-admin --region us-central1` |
 | Production smoke test | `node scripts/smoke.mjs --base-url=https://<vercel-domain>` |
 

@@ -9,7 +9,7 @@
 **Симптом:** индексная страница показывала `ErrorPlaceholder` («Something went wrong»), консоль браузера чистая, только `[] 96` из отладочного лога. Ожидались карточки товаров.
 
 **Цепочка причин (полная):**
-1. Giftery API отклоняет ключ из `.env.local` → `getCategories()` бросает `No categories found in Giftery API` → `getProducts()` падает целиком, не дойдя до чтения БД.
+1. API поставщика отклоняет ключ из `.env.local` → `getCategories()` бросает `No categories found in API поставщика` → `getProducts()` падает целиком, не дойдя до чтения БД.
 2. `page.tsx` ловит ошибку и кладёт её в module-level синглтон `serverStore` → ошибка «залипает» на все последующие запросы.
 3. Ошибка видна только в логах контейнера Next.js, а не в браузере — поэтому диагноз по клиентской консоли невозможен.
 
@@ -19,7 +19,7 @@
 
 ### 1.1 `src/app/actions/getProducts.ts` — синхронизация отделена от чтения
 Функция разделена на две зоны ответственности:
-- `syncProductsWithGiftery()` — приватная: тянет каталог из Giftery, создаёт/обновляет/удаляет `Product` в Keystone.
+- `syncProductsWithSupplier()` — приватная: тянет каталог у поставщика, создаёт/обновляет/удаляет `Product` в Keystone.
 - `getProducts()` — публичная: **best-effort** вызывает синк в `try/catch` (ошибка только логируется), затем **всегда** возвращает товары из локальной Postgres.
 
 Зачем: недоступность/невалидность внешнего API больше не роняет витрину — магазин показывает последний синхронизированный (или засеянный) каталог. Деградация вместо отказа.
@@ -53,7 +53,7 @@ serverStore.products = await getProducts();
 3. **Серверные данные попадают на клиент ТОЛЬКО двумя способами** (паттерн закреплён рефакторингом 2026-07-08, вторая сессия): (а) per-request zustand-стор через `ProductsStoreProvider` — страница создаёт стор уже с данными (`initState`), SSR рендерит их сразу; (б) обычные props (категории из layout в Header/Footer). ЗАПРЕЩЕНО: глобальный module-level стор для серверных данных и любые «хайдрейторы», вызывающие `setState` во время рендера (`SyncedClientStore`/`useStoreSync` удалены — не возрождать). Глобальный zustand-стор допустим только для чисто клиентского UI-состояния без серверных данных (пример: `search-store`).
    - Хук `useProductsStore(selector)` требует селектор: подписка на весь стор — запрещена; селекторы возвращают скаляры/стабильные ссылки, объектные литералы в селекторах — нет (бесконечные ререндеры).
 
-4. **Внешние API (Giftery и любые будущие) — только best-effort.** Синхронизация с внешним источником не должна находиться на критическом пути рендера. Правило: `try { sync } catch { log }` → отдать данные из своей БД. Пользователь никогда не видит «Something went wrong» из-за чужого API.
+4. **Внешние API (B2B-поставщик и любые будущие) — только best-effort.** Синхронизация с внешним источником не должна находиться на критическом пути рендера. Правило: `try { sync } catch { log }` → отдать данные из своей БД. Пользователь никогда не видит «Something went wrong» из-за чужого API.
 
 5. **Серверные ошибки ищем в `docker logs nextjs-front-digital-products-shop`, а не в браузере.** Страницы перехватывают исключения в `store.error` — клиентская консоль при этом чистая. При любом «что-то не рендерится» первый шаг диагностики — логи контейнера.
 
@@ -81,16 +81,16 @@ serverStore.products = await getProducts();
 
 ### 3.1 «Ошибка есть, а в консоли браузера пусто»
 - **Почему:** App Router: серверный компонент падает → `catch` кладёт message в store → клиент честно рендерит `ErrorPlaceholder`. Стектрейса на клиенте нет.
-- **Гайд:** `docker logs --since 5m nextjs-front-digital-products-shop` и искать `Error syncing and fetching products:` / `Giftery sync failed`.
+- **Гайд:** `docker logs --since 5m nextjs-front-digital-products-shop` и искать `Error syncing and fetching products:` / `Supplier sync failed`.
 
-### 3.2 Giftery: `{"status":"error","error":{"code":3,"text":"Неверная подпись (sig)"}}`
-- **Почему:** ключ вида `sand_...` в `.env.local` не соответствует client id `24136` на боевом `https://ssl-api.giftery.ru/`. Отдельного sandbox-хоста у Giftery B2B API **нет** (проверено: `ssl-api-sandbox.*`, `api-sandbox.*` не резолвятся; в доках один endpoint).
-- **Важно:** алгоритм подписи в `src/utils/generateSig.ts` — `sha256(cmd + data + secret)` — корректен и совпадает с доками. Код не виноват; нужен валидный ключ из кабинета Giftery.
+### 3.2 API поставщика: `{"status":"error","error":{"code":3,"text":"Неверная подпись (sig)"}}`
+- **Почему:** ключ вида `sand_...` в `.env.local` не соответствует client id (`SUPPLIER_CLIENT_ID`) на боевом endpoint (`SUPPLIER_API_URL`). Отдельного sandbox-хоста у B2B API поставщика **нет** (проверено перебором sandbox-поддоменов — не резолвятся; в доках один endpoint).
+- **Важно:** алгоритм подписи в `src/utils/generateSig.ts` — `sha256(cmd + data + secret)` — корректен и совпадает с доками. Код не виноват; нужен валидный ключ из кабинета поставщика.
 - **Проверка руками:**
   ```bash
-  SECRET=$(grep GIFTERY_SECRET_KEY .env.local | cut -d= -f2)
+  SECRET=$(grep SUPPLIER_SECRET_KEY .env.local | cut -d= -f2)
   SIG=$(printf 'getCategories[]%s' "$SECRET" | sha256sum | cut -d' ' -f1)
-  curl "https://ssl-api.giftery.ru/?cmd=getCategories&id=24136&in=json&out=json&data=%5B%5D&sig=$SIG"
+  curl "${SUPPLIER_API_URL}?cmd=getCategories&id=${SUPPLIER_CLIENT_ID}&in=json&out=json&data=%5B%5D&sig=$SIG"
   ```
 
 ### 3.3 Залипание ошибки между запросами (module-level синглтон)
@@ -138,13 +138,13 @@ serverStore.products = await getProducts();
 
 | # | Задача | Контекст |
 |---|--------|----------|
-| 1 | **Получить боевой `GIFTERY_SECRET_KEY`** и проверить реальный синк | Сейчас каждый запрос логирует `Giftery sync failed`, витрина живёт на seed-данных |
-| 9 | Синк каталога перенести из request-path в фоновую задачу (cron/on-startup), даже с валидным ключом | Сейчас каждый запрос индекса дергает Giftery + пишет в БД — медленно и хрупко |
+| 1 | **Получить боевой `SUPPLIER_SECRET_KEY`** и проверить реальный синк | Сейчас каждый запрос логирует `Supplier sync failed`, витрина живёт на seed-данных |
+| 9 | Синк каталога перенести из request-path в фоновую задачу (cron/on-startup), даже с валидным ключом | Сейчас каждый запрос индекса дергает API поставщика + пишет в БД — медленно и хрупко |
 | 10 | Repo-wide lint-долг: `npm run lint` разблокирован (из `.eslintrc.cjs` удалён несуществующий `@tanstack/eslint-plugin-query`), но выдаёт десятки pre-existing стилистических ошибок по всему коду (import/order, button-has-type, a11y, no-plusplus…) | Прогнать `next lint --fix` + добить руками отдельной сессией |
 | 11 | Флоу покупки — см. раздел «Аудит флоу покупки» ниже | Ни один из двух механизмов не принимает оплату |
 | 12 | Юридические тексты (`order-procedure`/`return-policy`/`personal-data`) — обобщённый e-commerce-boilerplate, без реальной юридической проверки под конкретную юрисдикцию/юрлицо | После полного де-брендинга Wilma переписаны как generic-шаблон; перед реальным запуском нужна проверка юристом |
 | 13 | `support@digitalproductsshop.com` в `Contacts` — placeholder, реального почтового ящика не существует | Завести реальный support-email и заменить плейсхолдер перед продакшеном |
-| 14 | Бренд-грепом покрыли только `src`/`public` по слову «wilma» и кириллице; смежные зоны не проверялись целенаправленно | `package.json` (`name: "my-app"`), Keystone admin UI, email-шаблоны/тексты писем Giftery, README — не проверялись на упоминания старого бренда |
+| 14 | Бренд-грепом покрыли только `src`/`public` по слову «wilma» и кириллице; смежные зоны не проверялись целенаправленно | `package.json` (`name: "my-app"`), Keystone admin UI, email-шаблоны/тексты писем поставщика, README — не проверялись на упоминания старого бренда |
 
 ---
 
@@ -175,21 +175,21 @@ serverStore.products = await getProducts();
 
 Два несвязанных механизма, **ни один не принимает оплату**:
 
-1. **«Купить» на странице товара** (единственный рабочий путь): `Product.tsx` → POST `/api/make-order` → Giftery `makeOrder` **тратит баланс мерчанта** и поручает Giftery отправить код на email — покупатель не платит ничего. Ответ Giftery клиентом игнорируется: `router.push('/success')` при любом не-исключении.
+1. **«Купить» на странице товара** (единственный рабочий путь): `Product.tsx` → POST `/api/make-order` → `makeOrder` поставщика **тратит баланс мерчанта** и поручает поставщику отправить код на email — покупатель не платит ничего. Ответ поставщика клиентом игнорируется: `router.push('/success')` при любом не-исключении.
 2. **Корзина + чекаут — мёртвые**: маршрут `_checkout` отключён underscore-префиксом (иконка корзины ведёт на 404); cookie `cartId`, на котором висит весь `/api/cart/*`, никогда не ставится (`cartMiddleware` не подключён в `src/middleware.ts`, и даже подключённый писал бы в request, а не response); кнопки «в корзину» нет нигде в UI; кнопка Pay — `disabled`, а её обработчик — `clearCart()`; `PaymentMethods` — хардкод-заглушка (Credit Card/PayPal без логики).
 
 **Критичные дыры безопасности/надёжности:**
 - `schema/Order.ts`: `access: allowAll` — кто угодно может читать ВСЕ заказы с email'ами через открытый GraphQL; нет связи с User/Product; `price/status` — свободный текст; купленный код не хранится.
-- `/success` и `/failed` — статичные страницы без order id: покупку нельзя ни посмотреть, ни восстановить. Email-отправки в приложении нет вообще — доставка кода на 100% на стороне Giftery.
-- Баланс Giftery не проверяется (`getBalance` не используется) — заказ может молча не выдаться.
+- `/success` и `/failed` — статичные страницы без order id: покупку нельзя ни посмотреть, ни восстановить. Email-отправки в приложении нет вообще — доставка кода на 100% на стороне поставщика.
+- Баланс у поставщика не проверяется (`getBalance` не используется) — заказ может молча не выдаться.
 - `auth.ts`: `sessionSecret = randomBytes(32)` на каждый старт — все сессии админки слетают при каждом рестарте/деплое.
 - `make-order/route.ts`: в `catch` повторно вызывается `request.json()` → «Body already used» маскирует исходную ошибку и не записывает failed-заказ.
 
 **Минимальный план до реальной покупки (по порядку):**
 1. Платёжный провайдер (ЮKassa / Т-Банк Касса): создать платёж ДО выдачи товара, редирект на оплату.
-2. Webhook подтверждения оплаты (server-to-server) → только из него вызывать Giftery `makeOrder`; идемпотентность по order id.
-3. `Order`: закрыть access, добавить связь с Product, поле для выданного кода/ссылки Giftery, статусную машину (`pending → paid → fulfilled/failed`).
-4. `/success?orderId=` — показывать состояние заказа; фоллбек-email через собственный SMTP, не полагаясь только на Giftery.
+2. Webhook подтверждения оплаты (server-to-server) → только из него вызывать `makeOrder` поставщика; идемпотентность по order id.
+3. `Order`: закрыть access, добавить связь с Product, поле для выданного кода/ссылки поставщика, статусную машину (`pending → paid → fulfilled/failed`).
+4. `/success?orderId=` — показывать состояние заказа; фоллбек-email через собственный SMTP, не полагаясь только на поставщика.
 5. Проверка `getBalance` перед `makeOrder` + алерт при низком балансе.
 6. Решить судьбу корзины: либо доделать (включить маршрут, починить и подключить `cartMiddleware`, добавить addToCart), либо удалить весь мёртвый слой (`/api/cart/*`, Cart/CartProduct, Checkout-контейнеры) и оставить прямую покупку.
 7. Починить `sessionSecret` (env-переменная) и двойной `request.json()` в make-order.
@@ -210,7 +210,7 @@ serverStore.products = await getProducts();
 - **`src/middlewares/internalizationMiddleware.ts`**: `resolveLocaleFromRequest` теперь явно всегда возвращает `i18n.defaultLocale`, а не читает `Accept-Language` браузера (см. Pitfall 3.9 — без этой явной привязки резолвер откатывался на язык браузера, а не на `defaultLocale`).
 - **`src/app/[locale]/layout.tsx`**: `title` в metadata — `'Wilma Digital'` → `'Digital Products Shop'` (см. Pitfall 3.10 — этот файл был уже изменён кем-то до сессии, изначально ошибочно не включён в коммит де-брендинга).
 - Удалены неиспользуемые файлы из `public/`: `wilma_*.svg` (4 шт., логотип уже был заменён на `digital-products-shop-*.svg` в предыдущих коммитах), `public/files/*.pdf` (3 юридических PDF, нигде не были заимпорчены — футер ссылался на app-роуты, а не статику), `public/mir.svg`.
-- Переведены оставшиеся русскоязычные dev-комментарии (не пользовательский текст) в `src/containers/Checkout/Child/CartItemBox.tsx` и `src/app/getGifteryProductsMocks.ts`.
+- Переведены оставшиеся русскоязычные dev-комментарии (не пользовательский текст) в `src/containers/Checkout/Child/CartItemBox.tsx` и мок-файле каталога поставщика в `src/app/` (удалён в сессии 2026-07-09 как мёртвый код).
 
 ### Новые Guardrails и Pitfalls этой сессии
 Зафиксированы напрямую в глобальных секциях **## 2** (пункты 9–14) и **## 3** (пункты 3.8–3.10) выше — ключевые:
@@ -231,7 +231,7 @@ serverStore.products = await getProducts();
 
 **Сделано** (верифицировано: `tsc --noEmit` чистый, smoke зелёный, `next build` — все 10 роутов `●` SSG/ISR, 75 страниц; полный цикл stale→revalidate→fresh проверен curl'ом против production-сборки):
 - **ISR-конверсия**: `force-dynamic`/`revalidate 0` → `revalidate = 86400` на всех страницах; `generateStaticParams` (locales × productId/categoryId); try/catch→ErrorPlaceholder удалён из страниц (ошибка должна ЛЕТЕТЬ — см. guardrail 16), взамен `src/app/[locale]/error.tsx`.
-- **Giftery-синк убран с render path** (закрыт техдолг №9): `getProducts()` — чистое чтение БД; синк — `POST /api/sync-giftery` (Bearer `REVALIDATE_SECRET`). Обновление ISR-кэша — `POST /api/revalidate?secret=...`.
+- **Синк с поставщиком убран с render path** (закрыт техдолг №9): `getProducts()` — чистое чтение БД; синк — `POST /api/sync-supplier` (Bearer `REVALIDATE_SECRET`). Обновление ISR-кэша — `POST /api/revalidate?secret=...`.
 - **Keystone hardening**: `DATABASE_URL` приоритетнее DB_*; удалён `console.log` с креденшалами; `SESSION_SECRET` обязателен в production (иначе randomBytes на каждый старт ронял сессии админки); seed только при `SEED_ON_STARTUP=true` (dev-compose ставит сам); playground+introspection явно включены в prod; `STORAGE_KIND` оверрайдит выбор s3/local.
 - CI/CD: `.github/workflows/ci.yml` (PR: postinstall+typecheck), `deploy-keystone.yml` (push в master → Cloud Run).
 
@@ -246,6 +246,6 @@ serverStore.products = await getProducts();
 Проверено вживую: при недоступной БД time-based ревалидация тихо оставляет stale-страницу, а вот `revalidatePath()` помечает страницу под **блокирующий** ре-рендер — следующий запрос отдаст 500, пока БД не вернётся (самолечится первым успешным рендером, редеплой не нужен). Вывод: не дёргать `/api/revalidate` во время проблем с БД; подробности в `DEPLOYMENT.md` → Operations.
 
 ### Остаточный техдолг сессии
-- №9 закрыт (синк вне render path). №1 (валидный Giftery-ключ) actual.
+- №9 закрыт (синк вне render path). №1 (валидный ключ поставщика) actual.
 - `schema/Order.ts` `access: allowAll` + публичный GraphQL endpoint = заказы с email'ами читаемы кем угодно. Осознанно принято для демо (см. DEPLOYMENT.md → Security notes); закрыть до реального трафика.
 - Облачное провижининг (Neon, GCP, Vercel) — ручные шаги по DEPLOYMENT.md, на момент сессии не выполнены.

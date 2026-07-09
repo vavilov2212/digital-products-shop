@@ -20,7 +20,7 @@ export default withBundleAnalyzer({
   },
   output: 'standalone',
   images: {
-    domains: ['localhost', 'cdn.giftery.ru'],
+    domains: ['localhost', ...(process.env.SUPPLIER_IMAGE_DOMAIN ? [process.env.SUPPLIER_IMAGE_DOMAIN] : [])],
   },
   webpack: (config) => {
     // Grab the existing rule that handles SVG imports

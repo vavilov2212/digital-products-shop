@@ -1,25 +1,25 @@
 import {keystoneContext} from 'context';
-import {ALLOWED_CATEGORIES, CLIENT_ID, GIFTERY_API_URL} from '@/constants';
+import {ALLOWED_CATEGORIES, SUPPLIER_CLIENT_ID, SUPPLIER_API_URL} from '@/constants';
 import {generateSig} from "@/utils";
 import type {ICategory} from '@/stores/products-store';
 
-interface GifteryCategory {
+interface SupplierCategory {
     id: string;
     title: string;
     products_count: number;
 }
 
-async function getGifteryCategories(): Promise<GifteryCategory[]> {
+async function getSupplierCategories(): Promise<SupplierCategory[]> {
     const CMD = 'getCategories';
     const DATA = '[]';
-    const SECRET_KEY = process.env.GIFTERY_SECRET_KEY;
+    const SECRET_KEY = process.env.SUPPLIER_SECRET_KEY;
 
     if (!SECRET_KEY) {
-        throw new Error('GIFTERY_SECRET_KEY is not defined');
+        throw new Error('SUPPLIER_SECRET_KEY is not defined');
     }
 
     const sig = generateSig(CMD, DATA, SECRET_KEY);
-    const url = `${GIFTERY_API_URL}?cmd=${CMD}&id=${CLIENT_ID}&in=json&out=json&data=%5B%5D&sig=${sig}`;
+    const url = `${SUPPLIER_API_URL}?cmd=${CMD}&id=${SUPPLIER_CLIENT_ID}&in=json&out=json&data=%5B%5D&sig=${sig}`;
 
     const response = await fetch(url, {
         method: 'GET',
@@ -35,16 +35,16 @@ async function getGifteryCategories(): Promise<GifteryCategory[]> {
 
     const data = await response.json();
     if (data.status === 'ok' && Array.isArray(data.data)) {
-        return data.data.filter((category: GifteryCategory) =>
+        return data.data.filter((category: SupplierCategory) =>
             ALLOWED_CATEGORIES.includes(Number(category.id))
         );
     }
 
-    throw new Error('No categories found in Giftery API');
+    throw new Error('No categories found in supplier API');
 }
 
 export async function getCategories() {
-    const gifteryCategories = await getGifteryCategories();
+    const supplierCategories = await getSupplierCategories();
 
     const existingCategories = await keystoneContext.sudo().query.Category.findMany({
         query: 'id name categoryId',
@@ -53,12 +53,12 @@ export async function getCategories() {
 
     const existingCategoriesMap = new Map(existingCategories.map(cat => [cat.categoryId, cat]));
 
-    const gifteryCategoryIds = gifteryCategories.map(cat => cat.id);
+    const supplierCategoryIds = supplierCategories.map(cat => cat.id);
 
     const categoriesToCreate: Array<{ name: string, categoryId: string }> = [];
     const categoriesToUpdate: Array<{ where: { id: string }; data: { name: string } }> = [];
 
-    gifteryCategories.forEach((category) => {
+    supplierCategories.forEach((category) => {
         const existingCategory = existingCategoriesMap.get(category.id);
 
         if (existingCategory) {
@@ -76,7 +76,7 @@ export async function getCategories() {
         }
     });
 
-    const categoriesToDelete = existingCategories.filter(category => !gifteryCategoryIds.includes(category.categoryId));
+    const categoriesToDelete = existingCategories.filter(category => !supplierCategoryIds.includes(category.categoryId));
     if (categoriesToDelete.length > 0) {
         await keystoneContext.sudo().db.Category.deleteMany({
             where: categoriesToDelete.map(cat => ({ id: cat.id })),

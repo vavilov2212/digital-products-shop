@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { CLIENT_ID, GIFTERY_API_URL } from "@/constants";
+import { SUPPLIER_CLIENT_ID, SUPPLIER_API_URL } from "@/constants";
 import { keystoneContext } from "../../../../context";
 import { generateSig } from "@/utils";
 
@@ -7,7 +7,7 @@ const CMD = 'makeOrder';
 
 export async function POST(request: Request) {
     try {
-        const SECRET_KEY = process.env.GIFTERY_SECRET_KEY;
+        const SECRET_KEY = process.env.SUPPLIER_SECRET_KEY;
 
         if (!SECRET_KEY) {
             return NextResponse.json({ error: 'Secret key is missing' }, { status: 400 });
@@ -20,15 +20,15 @@ export async function POST(request: Request) {
             product_id,
             face,
             email_to,
-            from: 'Giftery'
+            from: 'Digital Products Shop'
         };
 
         const dataString = JSON.stringify(data);
         const sig = generateSig(CMD, dataString, SECRET_KEY);
 
-        const url = `${GIFTERY_API_URL}?cmd=${CMD}&id=${CLIENT_ID}&in=json&out=json&data=${encodeURIComponent(dataString)}&sig=${sig}`;
+        const url = `${SUPPLIER_API_URL}?cmd=${CMD}&id=${SUPPLIER_CLIENT_ID}&in=json&out=json&data=${encodeURIComponent(dataString)}&sig=${sig}`;
 
-        const gifteryResponse = await fetch(url, {
+        const supplierResponse = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -36,9 +36,9 @@ export async function POST(request: Request) {
             body: JSON.stringify(data),
         });
 
-        const result = await gifteryResponse.json();
+        const result = await supplierResponse.json();
 
-        if (gifteryResponse.ok && result.status === 'ok') {
+        if (supplierResponse.ok && result.status === 'ok') {
             await keystoneContext.sudo().db.Order.createOne({
                 data: {
                     productId: String(product_id),

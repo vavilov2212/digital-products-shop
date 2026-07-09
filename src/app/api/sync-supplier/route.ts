@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { syncProductsWithGiftery } from '@/app/actions';
+import { syncProductsWithSupplier } from '@/app/actions';
 
-// Admin-triggered Giftery catalog sync (moved off the render path — see
-// POST_MORTEM tech-debt #9). With a valid GIFTERY_SECRET_KEY this replaces
-// the local catalog with Giftery's (including deleting absent products).
+// Admin-triggered supplier catalog sync (moved off the render path — see
+// POST_MORTEM tech-debt #9). With a valid SUPPLIER_SECRET_KEY this replaces
+// the local catalog with the supplier's (including deleting absent products).
 // Usage:
-//   curl -X POST -H "Authorization: Bearer <REVALIDATE_SECRET>" https://<site>/api/sync-giftery
+//   curl -X POST -H "Authorization: Bearer <REVALIDATE_SECRET>" https://<site>/api/sync-supplier
 
 export const maxDuration = 60; // Vercel Hobby ceiling
 
@@ -20,11 +20,11 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-        await syncProductsWithGiftery();
+        await syncProductsWithSupplier();
         revalidatePath('/', 'layout');
         return NextResponse.json({ synced: true });
     } catch (error) {
-        console.error('Giftery sync failed:', (error as Error).message);
+        console.error('Supplier sync failed:', (error as Error).message);
         return NextResponse.json({ synced: false, error: (error as Error).message }, { status: 502 });
     }
 }

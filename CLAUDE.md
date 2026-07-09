@@ -2,7 +2,7 @@
 
 # digital-products-shop
 
-Магазин цифровых товаров: Next.js 13 (App Router, `src/app/[locale]`) — витрина, Keystone 6 — админка/GraphQL/Prisma, Postgres. Каталог синхронизируется с Giftery B2B API (best-effort, с fallback на локальную БД). Стейт на клиенте — zustand (`src/stores`), синк сервер→клиент через `SyncedClientStore`.
+Магазин цифровых товаров: Next.js 13 (App Router, `src/app/[locale]`) — витрина, Keystone 6 — админка/GraphQL/Prisma, Postgres. Каталог синхронизируется с B2B API поставщика (best-effort, с fallback на локальную БД; поставщик в исходниках не именуется — всё через `SUPPLIER_*` env). Стейт на клиенте — zustand (`src/stores`), синк сервер→клиент через `SyncedClientStore`.
 
 ## Запуск (dev, основной способ)
 
@@ -37,7 +37,7 @@ npm run test:smoke        # smoke-тест витрины (нужен запущ
 
 ## Деплой (production)
 
-Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/GraphQL) + Neon (Postgres). Архитектура, env-переменные и runbook — в `DEPLOYMENT.md`. Обновление кэша страниц после правок в админке: `POST /api/revalidate?secret=...`; синк с Giftery — вручную через `POST /api/sync-giftery` (не на render path).
+Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/GraphQL) + Neon (Postgres). Архитектура, env-переменные и runbook — в `DEPLOYMENT.md`. Обновление кэша страниц после правок в админке: `POST /api/revalidate?secret=...`; синк с поставщиком — вручную через `POST /api/sync-supplier` (не на render path).
 
 ## Диагностика
 
@@ -45,4 +45,4 @@ Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/G
   ```bash
   docker logs --since 5m nextjs-front-digital-products-shop
   ```
-- Проверка Giftery API руками и типовые баги («Something went wrong», пустой каталог, невалидная подпись sig) — разобраны в POST_MORTEM_REFACTOR.md, раздел Pitfalls.
+- Проверка API поставщика руками и типовые баги («Something went wrong», пустой каталог, невалидная подпись sig) — разобраны в POST_MORTEM_REFACTOR.md, раздел Pitfalls.
