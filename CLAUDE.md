@@ -2,7 +2,7 @@
 
 # digital-products-shop
 
-Магазин цифровых товаров: Next.js 13 (App Router, `src/app/[locale]`) — витрина, Keystone 6 — админка/GraphQL/Prisma, Postgres. Каталог синхронизируется с B2B API поставщика (best-effort, с fallback на локальную БД; поставщик в исходниках не именуется — всё через `SUPPLIER_*` env). Стейт на клиенте — zustand (`src/stores`), синк сервер→клиент через `SyncedClientStore`.
+Магазин цифровых товаров: Next.js 13 (App Router, `src/app/[locale]`) — витрина, Keystone 6 — админка/GraphQL/Prisma, Postgres. Каталог синхронизируется с B2B API поставщика (вручную через `POST /api/sync-supplier`; поставщик в исходниках не именуется — всё через `SUPPLIER_*` env). Стейт на клиенте — zustand (`src/stores`); серверные данные попадают на клиент через per-request `ProductsStoreProvider` (initState) или обычные props.
 
 ## Запуск (dev, основной способ)
 
@@ -41,7 +41,7 @@ Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/G
 
 ## Диагностика
 
-- Серверные ошибки НЕ попадают в консоль браузера — страницы перехватывают их в zustand `store.error`. Смотреть:
+- Серверные ошибки НЕ попадают в консоль браузера — они летят в error boundary (`src/app/[locale]/error.tsx`), клиент видит только `ErrorPlaceholder`. Стектрейс искать в логах:
   ```bash
   docker logs --since 5m nextjs-front-digital-products-shop
   ```

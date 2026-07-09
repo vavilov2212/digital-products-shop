@@ -250,4 +250,45 @@ serverStore.products = await getProducts();
 ### Остаточный техдолг сессии
 - №9 закрыт (синк вне render path). №1 (валидный ключ поставщика) actual.
 - `schema/Order.ts` `access: allowAll` + публичный GraphQL endpoint = заказы с email'ами читаемы кем угодно. Осознанно принято для демо (см. DEPLOYMENT.md → Security notes); закрыть до реального трафика.
-- Облачное провижининг (Neon, GCP, Vercel) — ручные шаги по DEPLOYMENT.md, на момент сессии не выполнены.
+- Облачное провижининг (Neon, GCP, Vercel) — ручные шаги по DEPLOYMENT.md, на момент сессии не выполнены (выполнено в сессии №2, см. ниже).
+
+---
+
+## Сессия 2026-07-09 (№2) — Дебрендинг поставщика + первый боевой деплой (всё живо)
+
+**Задачи:** (а) убрать имя B2B-поставщика из исходников и документации; (б) пройти runbook DEPLOYMENT.md вживую — первый production-деплой, весь GCP-онбординг из браузера (Cloud Console + Cloud Shell, без локального CLI).
+
+**Итог:** Keystone живёт на Cloud Run (`keystone-admin`, us-central1, seed 21/4, первый админ создан), витрина — на Vercel, база — Neon. Проверено снаружи: GraphQL introspection и counts по публичному URL.
+
+### Архитектурные изменения
+- **Дебрендинг поставщика** (по запросу пользователя — имя партнёра не должно фигурировать в публичном репо): `src/constants/giftery.ts` → `src/constants/supplier.ts`, причём endpoint и client id ушли **в env** (`SUPPLIER_API_URL`, `SUPPLIER_CLIENT_ID`, `SUPPLIER_SECRET_KEY`, `SUPPLIER_IMAGE_DOMAIN`) — в исходниках партнёр не идентифицируется в принципе. Переименованы `syncProductsWithSupplier()`, `getSupplierProducts/Categories()`, роут `/api/sync-giftery` → `/api/sync-supplier`; в make-order `from:` теперь имя магазина; CDN-домен картинок в `next.config.mjs` — через env. Удалён мёртвый мок-файл каталога (0 импортёров). Реальные значения — только в `.env.local` и env хостингов. История git осознанно не переписывалась.
+- **Production-образ Keystone переведён на `node:20-slim`** (Debian) — см. Pitfall 3.12, слой 2. Dev-образ остался на alpine (без TLS это работает).
+- **`cloudbuild.initial.yaml`** — одноразовая удалённая сборка образа на Cloud Build (`gcloud builds submit --config ...`), обход нестабильного docker push из Cloud Shell.
+
+### Новые Guardrails
+17. **Имя B2B-поставщика запрещено в исходниках, доках и сообщениях коммитов.** Всё — через нейтральные `SUPPLIER_*` env-переменные; значения живут только в `.env.local` и env-настройках хостингов. Проверка перед коммитом: `grep -ri <имя> .` (вне `.git`) должен быть пуст.
+18. **«Работает локально» не считается проверкой, пока не проверен прод-режим TLS.** Любой образ/коннектор, который в проде пойдёт на `sslmode=require`-базу, обязан быть прогнан против TLS-базы (проще всего — `docker run` локального образа с реальным `DATABASE_URL` Neon) ДО выкатки. Ловушки класса «3.12 слой 2» на локальном postgres без TLS невидимы в принципе.
+19. **Prisma-миграции — только через direct-подключение** (Neon-хост без `-pooler`); через pgbouncer `migrate deploy` не работает. Разделение строк: direct — Cloud Run (там гоняются миграции), pooled + `pgbouncer=true&connect_timeout=15` — Vercel/serverless-клиенты. Env-переменные Cloud Run-сервиса задаются один раз руками; CI деплоит только образ и env не трогает.
+
+### Pitfall 3.13 «Neon: pooled vs direct + лишние параметры строки»
+Первая ошибка боевого деплоя: в Cloud Run попала **pooled**-строка (`ep-...-pooler...`) → `prisma migrate deploy` не работает через pgbouncer → контейнер не открывает порт → «failed to start and listen on PORT=8080». Вторая мелочь: `channel_binding=require` из копипасты Neon-дашборда — это параметр libpq (psql), Prisma его не использует; убирать. Диагностика: `gcloud run services describe ... --format='value(spec.template.spec.containers[0].env)'` — смотреть, что реально в env, а не что «должно было» попасть.
+
+### Pitfall 3.14 «GCP-онбординг из браузера: набор мелких граблей»
+- `docker push` из Cloud Shell → `dial tcp ...:443: connect: connection refused` — транзиентная сеть; retry, а надёжнее `gcloud builds submit --config cloudbuild.initial.yaml .` (сборка и push на стороне Google).
+- `PERMISSION_DENIED` сразу после включения API — либо биллинг ещё не привязан (Cloud Build без него не работает), либо права не успели прорасти; подождать 1–2 мин и повторить.
+- Cloud Shell теряет активный аккаунт после реконнекта (`You do not currently have an active account selected`) — `gcloud config set account <email>` + `set project`, без полного `auth login`.
+- Ревизии Cloud Run **не конфликтуют**: каждая выкатка = новая иммутабельная ревизия, трафик — только на последнюю здоровую, старые ничего не стоят при min-instances=0. «Начать с чистого листа» = `services delete` + повторный `deploy`.
+- «Container failed to start and listen on PORT» — это может быть ЧТО УГОДНО, включая тихий сегфолт (см. 3.12): golden path диагностики — запустить тот же образ локально с теми же env и смотреть полный stderr.
+- Warning `Gaia id not found for email ...` при выставлении IAM policy на `--allow-unauthenticated` — косметический шум, игнорировать.
+
+### Pitfall 3.15 «git add со списком: один мёртвый путь обрывает всё, а commit уезжает неполным»
+После `git mv` старый путь в списке `git add A B старый-путь C D` валит **весь** add (ничего из списка не стейджится), а идущий следом отдельной строкой `git commit` молча коммитит только то, что было застейджено раньше (`git mv`/`git rm`) — в `dev` уехал сломанный коммит (index.ts ссылался на удалённый файл). Гайд: (а) после `git mv` стейджить только новые пути; (б) сцеплять `git add ... && git commit ...` через `&&`, чтобы упавший add блокировал коммит; (в) перед push — `git show --stat HEAD`: то ли уехало, что задумано. `master` при этом двигать fast-forward'ом сразу на исправленную вершину — сломанное состояние на прод-ветку не попадает.
+
+### Остаточный техдолг сессии
+| # | Задача | Контекст |
+|---|--------|----------|
+| 15 | Ротация пароля Neon (и при желании `SESSION_SECRET`) | Пароль засветился в терминале Cloud Shell и переписке при отладке; для демо некритично, ротация — один клик в Neon + обновить env на Cloud Run и Vercel |
+| 16 | Проверить финальное состояние Cloud Run-сервиса | `SEED_ON_STARTUP` снят, `KEYSTONE_PUBLIC_URL` прописан, бюджет-алерт $1 создан — команды выданы, выполнение не верифицировано |
+| 17 | GitHub-секреты `GCP_PROJECT_ID`/`GCP_SA_KEY` | Пока не добавлены — deploy-workflow на master падает на auth; инструкция в DEPLOYMENT.md §4 |
+| 18 | Прод-smoke против Vercel-домена | `node scripts/smoke.mjs --base-url=https://<домен>` + цикл «правка в админке → `/api/revalidate` → обновлённая страница» |
+| 19 | Выровнять базовые образы dev (alpine+libssl-хак) и prod (slim) | Работает, но два разных набора системных фиксов на один сервис — источник расхождений класса 3.12 |
