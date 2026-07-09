@@ -2,6 +2,29 @@
 
 Сырьё для написания. Тема: «Full-stack магазин (Next.js + Keystone GraphQL + Postgres) в production за $0/мес». Инженерная фактура — в `POST_MORTEM_REFACTOR.md` (сессии 2026-07-09) и `DEPLOYMENT.md`; здесь — то, что нужно именно для текста.
 
+## РЕШЕНИЕ ПО ФОКУСУ (принято 2026-07-09, обсуждено с автором)
+
+**Цель статьи — поддержка джоб-серча** (автор #opentowork, профиль: «Full-Stack & AI Application Engineer — Engineering Lead», dev.to/vavilov2212). Статья = публичный пруф компетенций под JD-ключи. КРИТИЧНО: **GraphQL в CV автора сейчас не упоминается вообще** — статья закрывает эту дыру, поэтому GraphQL должен быть в заголовке и в первых абзацах.
+
+**Выбранный акцент: архитектура приложения — хребет; инфраструктура — драматургия.** Фрейминг: «ограничения бесплатной инфраструктуры продиктовали архитектурные решения» (cost-driven architecture). НЕ «как сэкономить на хостинге» (кодируется как хобби-уровень), а «какие trade-offs я принял и как их верифицировал» (кодируется как lead-уровень).
+
+Сюжетная логика: constraint → decision → proof:
+- Cold start scale-to-zero → витрина не должна зависеть от Keystone в рантайме → embedded GraphQL-контекст + ISR («одна схема — два деплоя»).
+- Serverless-клиенты + миграции → pooled vs direct подключения Neon.
+- Рестарт контейнера на каждый cold start → идемпотентный seed за env-флагом, стабильный SESSION_SECRET.
+- Кэширование на сутки → ошибки обязаны лететь (error boundary), иначе кэшируется страница-ошибка.
+
+**JD-ключи, которые статья должна «прозвучать» естественно:** GraphQL (schema, resolvers, playground, introspection), Next.js App Router (SSR/ISR/SSG, revalidation), Prisma + PostgreSQL, TypeScript, Docker (multi-stage), CI/CD (GitHub Actions), GCP Cloud Run, serverless trade-offs.
+
+**Варианты заголовка (порядок = предпочтение):**
+1. «One GraphQL schema, two deployments: a Keystone + Next.js store in production for $0/month»
+2. «GraphQL without the HTTP: embedding Keystone in Next.js and shipping it for $0»
+3. «The $0 production deploy: how free-tier constraints shaped my GraphQL architecture»
+
+**Формат:** engineering case study (решения, trade-offs, верификация curl'ом), НЕ туториал-листикл. Runbook-детали — ссылкой на DEPLOYMENT.md в репо, в тексте только решения и грабли.
+
+**LinkedIn-пост:** повторить проверенный формат автора (RAG-пост «Full stack cost: $0» + список constraints собрал 160 impressions на 79 фолловеров — лучший его формат). Скелет: хук «I put a full-stack GraphQL e-commerce app in production. Monthly bill: $0.» → 4–5 буллетов constraints/решений (по одному предложению) → «5 pitfalls tutorials don't mention» тизером → ссылка на статью. Пост продолжает серию build-in-public (Worklog Studio → RAG assistant → этот магазин) — сослаться на серию одной строкой.
+
 ## Итоговая архитектура (одной строкой)
 Vercel Hobby (Next.js, статика+ISR 24ч) + Google Cloud Run us-central1 (Keystone: админка + публичный GraphQL playground, scale-to-zero) + Neon (Postgres free). CI: GitHub Actions (typecheck на PR; deploy образа на push в master). Контент обновляется: правка в админке → `curl POST /api/revalidate?secret=...`.
 
