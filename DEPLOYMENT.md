@@ -24,10 +24,12 @@ Content flow: edit products in the Keystone admin → `curl -X POST ".../api/rev
 
 ## 2. Cloud Run (Keystone admin)
 
-One-time setup (billing account must be linked — usage within the always-free tier still bills $0):
+One-time setup (billing account must be linked — usage within the always-free tier still bills $0).
+
+> **No local CLI needed:** every `gcloud`/`docker` command below can be run from **Cloud Shell** — the `>_` terminal icon in the top bar of console.cloud.google.com. It comes pre-authenticated with gcloud and docker installed; just `git clone` this repo there first.
 
 ```bash
-gcloud auth login
+gcloud auth login   # not needed in Cloud Shell
 gcloud projects create <PROJECT_ID> && gcloud config set project <PROJECT_ID>
 # link billing in the console, then:
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com
@@ -88,7 +90,7 @@ Notes:
 - `ci.yml` — typecheck (+ non-blocking lint) on PRs and pushes to `dev`.
 - `deploy-keystone.yml` — on push to `master`: builds `docker/production/Dockerfile.keystone`, pushes to Artifact Registry, deploys to Cloud Run. Runtime env vars are **not** touched by CI (set once in step 2, preserved across deploys).
 
-Repository secrets needed:
+Repository secrets needed (CLI below, or in the browser: Console → IAM & Admin → Service Accounts → create `github-deploy`, grant the three roles, Keys → Add key (JSON); then GitHub repo → Settings → Secrets and variables → Actions):
 
 ```bash
 gcloud iam service-accounts create github-deploy
