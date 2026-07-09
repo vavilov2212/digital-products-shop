@@ -1,23 +1,20 @@
-FROM node:20-alpine AS base
+# Debian-based on purpose: Prisma's Alpine (musl) query engine links OpenSSL 1.1
+# and segfaults inside Node 20 (OpenSSL 3) during TLS handshakes — i.e. against
+# any sslmode=require Postgres such as Neon. Debian gets openssl-3 engines.
+FROM node:20-slim AS base
 
-# Next.js collects completely anonymous telemetry data about general usage.
-# Learn more here: https://nextjs.org/telemetry
-# Uncomment the following line in case you want to disable telemetry during runtime.
-ENV NEXT_TELEMETRY_DISABLED 1
-# Uncomment the following line in case you want to disable telemetry during runtime.
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV KEYSTONE_TELEMETRY_DISABLED=1
-
 ENV NODE_ENV=production
 ENV HOSTNAME="0.0.0.0"
 # PORT is intentionally not set: Keystone reads process.env.PORT at runtime,
 # so the platform (Cloud Run injects PORT=8080) controls it. For local runs:
 # docker run -e PORT=8080 -p 8080:8080 ...
 
-# Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-RUN apk add --no-cache zip curl gcompat libc6-compat openssl
-# Prisma 4's musl engines link against OpenSSL 1.1, which node:20-alpine no
-# longer ships — same workaround as the dev image.
-RUN apk add --no-cache libssl1.1 --repository=http://dl-cdn.alpinelinux.org/alpine/v3.16/main
+# openssl is required for Prisma's engine/ssl detection
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies only when needed
 FROM base AS deps
