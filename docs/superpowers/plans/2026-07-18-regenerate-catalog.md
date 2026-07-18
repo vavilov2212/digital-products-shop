@@ -32,6 +32,18 @@
 
 ---
 
+> **Revision note (Task 1):** During implementation the remix pipeline was
+> reworked (user-approved) from "recolor + gradient + label" to an
+> **obscuring** treatment, because the original brand logos and Russian text
+> stayed legible and contradicted the new labels. The shipped
+> `scripts/remix-images.mjs` uses: per-category palette (violet/teal/orange/blue),
+> a bright `light -> accent` background gradient, and the source photo reduced
+> to an abstract colour texture (grayscale, normalize, downscale to ~16px + back
+> up, heavy blur, category duotone, dissolved ~40%), with a category chip and a
+> dark title footer band. Output is unchanged: 21x `gen-00NN.jpg`, 900x900. The
+> code block below is the original plan text, kept for provenance; the committed
+> script is the source of truth.
+
 ## Task 1: Image remix script and generation
 
 **Files:**

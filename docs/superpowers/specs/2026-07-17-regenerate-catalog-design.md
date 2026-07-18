@@ -71,6 +71,21 @@ For each of the 21 new products:
 
 `seed.ts` `imageUrl` values point to the new `/images_seed/gen-00NN.jpg` paths.
 
+### Revision (during implementation, user-approved)
+
+The plain "recolor + gradient + label" remix left the original brand logos and
+foreign (Russian) text legible, which contradicted the new labels
+(e.g. a Fortnite image under a "Roblox" title) and violated the "no Russia
+ties / all-new English" rule. The pipeline was reworked to **obscure** the
+source: grayscale + normalize, downscale to ~16px and back up with a heavy
+blur (brand logos/text become abstract colour blobs), duotoned into the
+category palette and dissolved at ~40% over a bright category gradient
+(light -> accent), with a category chip and the product title in a dark
+footer band. Per user choice the look is the brighter/cleaner variant. The
+four category palettes: In-game currency = violet, Gift cards = teal,
+Subscriptions = orange, Software = blue. Output remains 21x
+`gen-00NN.jpg`, 900x900.
+
 ## Old image cleanup
 
 - Delete the 21 current files in `public/images_seed/` after the new ones are
