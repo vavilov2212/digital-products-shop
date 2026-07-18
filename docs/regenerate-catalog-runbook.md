@@ -14,7 +14,16 @@ Merge/push this branch. Vercel redeploys and starts serving
 > window short.
 
 ## 2. Clear the existing catalog in Neon
-Use the DIRECT Neon connection string (not the pooled one):
+Use the DIRECT Neon connection string (not the pooled one).
+
+Easiest — the helper script (no `psql` needed, uses the repo's Prisma client;
+dry-run first, then `--yes`):
+```bash
+node scripts/reseed.mjs --url="$NEON_DIRECT_URL"         # dry run: show counts
+node scripts/reseed.mjs --url="$NEON_DIRECT_URL" --yes   # wipe
+```
+
+Or the raw SQL (equivalent):
 ```bash
 psql "$NEON_DIRECT_URL" <<'SQL'
 DELETE FROM "CartProduct";
