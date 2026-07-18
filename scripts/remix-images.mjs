@@ -3,6 +3,11 @@
 // the original brand logos and text are no longer legible; the new product
 // title and a category chip carry the identity. Requires ImageMagick 7 (the
 // `magick` binary) on PATH, or set MAGICK=<full path>.
+//
+// The original source images are deleted from the repo once regenerated. To
+// re-run this script, first restore them from git history (they lived under
+// public/images_seed/ before they were removed):
+//   git checkout 7b03d3f -- public/images_seed/
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

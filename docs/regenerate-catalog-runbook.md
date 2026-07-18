@@ -8,6 +8,11 @@ Merge/push this branch. Vercel redeploys and starts serving
 `/images_seed/gen-00NN.jpg` statically; the storefront picks up
 `DEFAULT_CURRENCY=USD`.
 
+> Note: this deploy deletes the old `/images_seed/*` files, but Neon still holds
+> the old catalog (whose `imageUrl`s point at them) until you reseed. So product
+> images 404 during the gap. Run steps 2-4 promptly after step 1 to keep the
+> window short.
+
 ## 2. Clear the existing catalog in Neon
 Use the DIRECT Neon connection string (not the pooled one):
 ```bash
