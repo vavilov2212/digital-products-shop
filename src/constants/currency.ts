@@ -1,1 +1,1 @@
-export const DEFAULT_CURRENCY = 'RUB';
+export const DEFAULT_CURRENCY = 'USD';
