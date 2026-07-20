@@ -1,10 +1,10 @@
-# POST MORTEM / REFACTOR LOG
+# POST MORTEM (engineering memory)
 
-Дистиллированный инженерный опыт рабочих сессий. Файл обязателен к прочтению перед написанием нового кода (см. указатель в `CLAUDE.md`). Формат: Run → Log → Distill.
+Дистиллированный инженерный опыт рабочих сессий любого типа: рефакторинги, фичи, редизайны, деплой, дебаг. Файл обязателен к прочтению перед написанием нового кода (см. указатель в `CLAUDE.md`). Формат: Run → Log → Distill. Конвенция: заголовок секции сессии помечается типом работы: `[feature]` / `[refactor]` / `[redesign]` / `[deploy]` / `[debug]` / `[mixed]`.
 
 ---
 
-## Сессия 2026-07-08 — «Пустая витрина / Something went wrong»
+## Сессия 2026-07-08 [debug] — «Пустая витрина / Something went wrong»
 
 **Симптом:** индексная страница показывала `ErrorPlaceholder` («Something went wrong»), консоль браузера чистая, только `[] 96` из отладочного лога. Ожидались карточки товаров.
 
@@ -148,7 +148,7 @@ serverStore.products = await getProducts();
 
 ---
 
-## Сессия 2026-07-08 (№2) — «Убить SSR-флеш»: per-request store, чистка техдолга №2–8
+## Сессия 2026-07-08 (№2) [refactor] — «Убить SSR-флеш»: per-request store, чистка техдолга №2–8
 
 **Сделано** (всё верифицировано: `tsc --noEmit` чистый впервые, `npm run test:smoke` зелёный, React-warnings в браузере и серверных логах — ноль):
 
@@ -196,7 +196,7 @@ serverStore.products = await getProducts();
 
 ---
 
-## Сессия 2026-07-08 (№3) — Де-брендинг Wilma → Digital Products Shop, локализация legal-страниц, фикс дефолтной locale
+## Сессия 2026-07-08 (№3) [mixed] — Де-брендинг Wilma → Digital Products Shop, локализация legal-страниц, фикс дефолтной locale
 
 **Задача:** перевести витрину на английский, убрать всё, что связано с брендом Wilma, сделать юридические страницы (return policy, personal data, order procedure, contacts) максимально обобщёнными.
 
@@ -223,7 +223,7 @@ serverStore.products = await getProducts();
 
 ---
 
-## Сессия 2026-07-09 — Production-деплой на free tier: ISR-конверсия, hardening Keystone, runbook
+## Сессия 2026-07-09 [deploy] — Production-деплой на free tier: ISR-конверсия, hardening Keystone, runbook
 
 **Задача:** подготовить деплой за $0: Vercel (Next.js) + Google Cloud Run (Keystone) + Neon (Postgres). Полный runbook — `DEPLOYMENT.md`.
 
@@ -254,7 +254,7 @@ serverStore.products = await getProducts();
 
 ---
 
-## Сессия 2026-07-09 (№2) — Дебрендинг поставщика + первый боевой деплой (всё живо)
+## Сессия 2026-07-09 (№2) [deploy] — Дебрендинг поставщика + первый боевой деплой (всё живо)
 
 **Задачи:** (а) убрать имя B2B-поставщика из исходников и документации; (б) пройти runbook DEPLOYMENT.md вживую — первый production-деплой, весь GCP-онбординг из браузера (Cloud Console + Cloud Shell, без локального CLI).
 
