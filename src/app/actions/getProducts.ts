@@ -207,7 +207,7 @@ export async function syncProductsWithSupplier() {
     }
 }
 
-// Pure DB read: the supplier sync is NOT called here — pages are statically
+// Pure DB read: the supplier sync is NOT called here - pages are statically
 // cached (ISR), so external APIs must stay off the render path (Guardrail 4,
 // tech-debt #9). Sync runs on demand via POST /api/sync-supplier.
 export async function getProducts() {
