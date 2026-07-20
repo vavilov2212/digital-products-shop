@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ success: false, message: 'Cart Id is not found' }, { status: 400 });
         }
 
-        const cart = await keystoneContext.query.Cart.findOne({
+        const cart = await keystoneContext.sudo().query.Cart.findOne({
             where: { id: cartId },
             query: `
           id

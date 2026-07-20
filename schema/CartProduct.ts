@@ -1,6 +1,5 @@
 import { list } from '@keystone-6/core';
 import {integer, relationship, decimal, timestamp} from '@keystone-6/core/fields';
-import {allowAll} from "@keystone-6/core/access";
 import {BaseListTypeInfo} from "@keystone-6/core/types";
 import { isAdmin } from "../auth";
 
@@ -9,14 +8,11 @@ interface ICartProduct extends BaseListTypeInfo {
 }
 
 const CartProduct = list<ICartProduct, any>({
-  // WARNING
-  //   for this starter project, anyone can create, query, update and delete anything
-  //   if you want to prevent random people on the internet from accessing your data,
-  //   you can find out more at https://keystonejs.com/docs/guides/auth-and-access-control
-  // access: allowAll,
+  // Session-gated on the public GraphQL endpoint (see Cart). Written only through
+  // the in-process sudo() context in the storefront's cart API routes.
   access: {
     operation: {
-      query: allowAll,
+      query: isAdmin,
       create: isAdmin,
       update: isAdmin,
       delete: isAdmin,

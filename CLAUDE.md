@@ -1,4 +1,4 @@
-👉 ВАЖНО: При написании любого нового кода, добавлении фич или рефакторинге ТЫ ОБЯЗАН сначала прочитать файл POST_MORTEM_REFACTOR.md и строго соблюдать зафиксированные там архитектурные правила и Production Guardrails.
+👉 ВАЖНО: При написании любого нового кода, добавлении фич или рефакторинге ТЫ ОБЯЗАН сначала прочитать файл POST_MORTEM.md и строго соблюдать зафиксированные там архитектурные правила и Production Guardrails.
 
 # digital-products-shop
 
@@ -33,7 +33,7 @@ npm run lint              # next lint + stylelint (есть pre-existing сти�
 npm run test:smoke        # smoke-тест витрины (нужен запущенный dev-стек и chromium для playwright-core)
 ```
 
-Стейт-менеджмент: серверные данные — через `ProductsStoreProvider` (per-request store) или props; глобальный zustand — только для клиентского UI (search-store, cart-store). Детали и запреты — в POST_MORTEM_REFACTOR.md.
+Стейт-менеджмент: серверные данные — через `ProductsStoreProvider` (per-request store) или props; глобальный zustand — только для клиентского UI (search-store, cart-store). Детали и запреты — в POST_MORTEM.md.
 
 ## Деплой (production)
 
@@ -45,4 +45,4 @@ Vercel (Next.js, статика + ISR 24ч) + Google Cloud Run (Keystone admin/G
   ```bash
   docker logs --since 5m nextjs-front-digital-products-shop
   ```
-- Проверка API поставщика руками и типовые баги («Something went wrong», пустой каталог, невалидная подпись sig) — разобраны в POST_MORTEM_REFACTOR.md, раздел Pitfalls.
+- Проверка API поставщика руками и типовые баги («Something went wrong», пустой каталог, невалидная подпись sig) — разобраны в POST_MORTEM.md, раздел Pitfalls.

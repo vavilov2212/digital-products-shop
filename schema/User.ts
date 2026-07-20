@@ -6,7 +6,6 @@ import {
   image,
   checkbox,
 } from "@keystone-6/core/fields";
-import { allowAll } from "@keystone-6/core/access";
 import { defaults } from "../src/constants";
 import { BaseListTypeInfo } from "@keystone-6/core/types";
 import { isAdmin } from "../auth";
@@ -15,14 +14,12 @@ interface IUser extends BaseListTypeInfo {
   fields: any;
 }
 const User = list<IUser, any>({
-  // WARNING
-  //   for this starter project, anyone can create, query, update and delete anything
-  //   if you want to prevent random people on the internet from accessing your data,
-  //   you can find out more at https://keystonejs.com/docs/guides/auth-and-access-control
-  // access: allowAll,
+  // Users hold PII (email) and the isAdmin flag. The public GraphQL endpoint is
+  // reachable from the internet, so every operation is session-gated to admins.
+  // The storefront never queries User (it uses the in-process sudo() context).
   access: {
     operation: {
-      query: allowAll,
+      query: isAdmin,
       create: isAdmin,
       update: isAdmin,
       delete: isAdmin,

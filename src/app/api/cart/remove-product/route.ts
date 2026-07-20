@@ -13,7 +13,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ success: false, message: 'Cart Id is not found' }, { status: 400 });
         }
 
-        const cart = await keystoneContext.query.Cart.findOne({
+        const cart = await keystoneContext.sudo().query.Cart.findOne({
             where: { id: cartId },
             query: `
                 id
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
             where: { id: cartProduct.id },
         });
 
-        const updatedCart = await keystoneContext.query.Cart.findOne({
+        const updatedCart = await keystoneContext.sudo().query.Cart.findOne({
             where: { id: cartId },
             query: `
                 products {
