@@ -179,7 +179,7 @@ serverStore.products = await getProducts();
 2. **Корзина + чекаут — мёртвые**: маршрут `_checkout` отключён underscore-префиксом (иконка корзины ведёт на 404); cookie `cartId`, на котором висит весь `/api/cart/*`, никогда не ставится (`cartMiddleware` не подключён в `src/middleware.ts`, и даже подключённый писал бы в request, а не response); кнопки «в корзину» нет нигде в UI; кнопка Pay — `disabled`, а её обработчик — `clearCart()`; `PaymentMethods` — хардкод-заглушка (Credit Card/PayPal без логики).
 
 **Критичные дыры безопасности/надёжности:**
-- `schema/Order.ts`: `access: allowAll` — кто угодно может читать ВСЕ заказы с email'ами через открытый GraphQL; нет связи с User/Product; `price/status` — свободный текст; купленный код не хранится.
+- `schema/Order.ts`: `access: allowAll` — кто угодно может читать ВСЕ заказы с email'ами через открытый GraphQL; нет связи с User/Product; `price/status` — свободный текст; купленный код не хранится. **(Update 2026-07-20: `access` закрыт до `isAdmin` — см. сессию 2026-07-20 ниже; связей с User/Product, типов полей и хранения кода это не касается.)**
 - `/success` и `/failed` — статичные страницы без order id: покупку нельзя ни посмотреть, ни восстановить. Email-отправки в приложении нет вообще — доставка кода на 100% на стороне поставщика.
 - Баланс у поставщика не проверяется (`getBalance` не используется) — заказ может молча не выдаться.
 - `auth.ts`: `sessionSecret = randomBytes(32)` на каждый старт — все сессии админки слетают при каждом рестарте/деплое.
@@ -249,7 +249,7 @@ serverStore.products = await getProducts();
 
 ### Остаточный техдолг сессии
 - №9 закрыт (синк вне render path). №1 (валидный ключ поставщика) actual.
-- `schema/Order.ts` `access: allowAll` + публичный GraphQL endpoint = заказы с email'ами читаемы кем угодно. Осознанно принято для демо (см. DEPLOYMENT.md → Security notes); закрыть до реального трафика.
+- `schema/Order.ts` `access: allowAll` + публичный GraphQL endpoint = заказы с email'ами читаемы кем угодно. Осознанно принято для демо (см. DEPLOYMENT.md → Security notes); закрыть до реального трафика. **(ЗАКРЫТО 2026-07-20: `Order`/`User`/`Cart`/`CartProduct` — `query: isAdmin`, playground+introspection выключены в проде; см. сессию 2026-07-20 ниже.)**
 - Облачное провижининг (Neon, GCP, Vercel) — ручные шаги по DEPLOYMENT.md, на момент сессии не выполнены (выполнено в сессии №2, см. ниже).
 
 ---
@@ -292,3 +292,21 @@ serverStore.products = await getProducts();
 | 17 | GitHub-секреты `GCP_PROJECT_ID`/`GCP_SA_KEY` | Пока не добавлены — deploy-workflow на master падает на auth; инструкция в DEPLOYMENT.md §4 |
 | 18 | Прод-smoke против Vercel-домена | `node scripts/smoke.mjs --base-url=https://<домен>` + цикл «правка в админке → `/api/revalidate` → обновлённая страница» |
 | 19 | Выровнять базовые образы dev (alpine+libssl-хак) и prod (slim) | Работает, но два разных набора системных фиксов на один сервис — источник расхождений класса 3.12 |
+
+---
+
+## Сессия 2026-07-20 [refactor] — Закрытие публичного GraphQL: access control + hardening
+
+**Задача:** публичный GraphQL endpoint Keystone на Cloud Run был открыт на чтение всему интернету (`query: allowAll` на всех списках, `Order` — целиком `allowAll`). Это раскрывало PII (email в `User` и `Order`, флаг `isAdmin`) и позволяло анонимно создавать/редактировать/удалять заказы; playground + introspection тоже публичны в проде. Закрыть по best practice Keystone (default-deny для непубличных данных), не сломав витрину.
+
+**Ключевой факт (переиспользован из деплой-сессий):** витрина НЕ ходит в Cloud Run по HTTP — все чтения/записи идут через in-process `sudo()`-контекст (`context.ts`), который обходит access control. Поэтому ужесточение доступа списков на витрину не влияет вообще, а весь сервис Cloud Run можно и целиком увести с публичного интернета (см. DEPLOYMENT.md §6).
+
+**Сделано** (верифицировано: `npx keystone postinstall` + `npm run typecheck` — чисто):
+- **Access control** (`schema/*.ts`): `User`, `Order`, `Cart`, `CartProduct` — все операции `isAdmin`. `Order` был `access: allowAll` → operation-блок all-`isAdmin` (закрывает пункт из «Аудит флоу покупки» и Security notes DEPLOYMENT.md). `Product`/`Category`/`Currency` оставлены `query: allowAll` (публичный каталог, без PII; запись — `isAdmin`).
+- **Cart API-роуты** (`get-cart`, `update-product`, `remove-product`, `clear`): не-`sudo` чтения `Cart`/`CartProduct` переведены на `.sudo()` — после локдауна `query` они иначе падали бы. Роуты — мёртвый слой корзины (см. «Аудит флоу покупки»), но приведены в консистентное состояние. `Product.findOne` в `update-product` оставлен без `sudo` (Product по-прежнему публично читаем).
+- **`keystone.ts`**: `playground` и `apolloConfig.introspection` → `isDev` (в проде выключены, в dev включаются сами).
+- **`maxTotalResults` осознанно НЕ добавлен**: `getProducts()` читает весь каталог одним `findMany` через тот же GraphQL-executor, что и in-process `sudo().query` — лимит применяется к нему и молча обрезал бы каталог при росте. Ограничение объёма запросов вынесено на сетевой слой (IAP / Cloud Armor rate-limit, DEPLOYMENT.md §6).
+- **DEPLOYMENT.md §6** переписан: из «accepted trade-offs for a demo» в двухслойную модель (application + network) с runbook'ом IAP и Cloud Armor; таблица архитектуры и упоминание «public GraphQL playground» приведены в соответствие.
+
+### Новый Guardrail
+20. **Публичный GraphQL endpoint защищается access control'ом, а не CORS и не отключением playground.** CORS ограничивает только браузерный cross-origin JS, не `curl`/боты; playground-off и introspection-off — defense-in-depth, а не защита данных. Непубличные списки (с PII) — `query: isAdmin` по умолчанию; публично-читаемым остаётся только каталог (`Product`/`Category`/`Currency`). Витрина работает через in-process `sudo()`-контекст, поэтому локдаун списков её не задевает — при добавлении НОВОГО списка проверять этот инвариант (не оставлять `allowAll` на данных с PII) и что серверные роуты, читающие список без сессии, используют `.sudo()`.

@@ -10,7 +10,7 @@ export async function POST() {
     }
 
     try {
-        const cartProducts = await keystoneContext.query.CartProduct.findMany({
+        const cartProducts = await keystoneContext.sudo().query.CartProduct.findMany({
             where: { cart: { id: { equals: cartId } } },
             query: 'id',
         });

@@ -72,11 +72,13 @@ export default withAuth(
 
     graphql: {
       cors: { origin: "*" },
-      // The GraphQL playground is intentionally public in production
-      // (Apollo turns both off when NODE_ENV=production otherwise).
-      playground: true,
+      // Schema browsing is dev-only. In production the playground UI and
+      // introspection are disabled so the public endpoint does not advertise its
+      // full schema to anonymous callers. This is defense-in-depth: per-list
+      // access control (schema/*.ts) is what actually protects the data.
+      playground: isDev,
       apolloConfig: {
-        introspection: true,
+        introspection: isDev,
       },
     },
     storage: {

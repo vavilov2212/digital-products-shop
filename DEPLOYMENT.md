@@ -5,7 +5,7 @@ Production architecture — three managed free tiers, $0/month at demo traffic:
 | Component | Host | Role |
 |---|---|---|
 | Next.js storefront | Vercel Hobby | Static + ISR pages (`revalidate: 86400`), API routes. Talks to Postgres **directly** through the embedded Keystone/Prisma context — it never calls the Keystone server. |
-| Keystone | Google Cloud Run (us-central1, scale-to-zero, max 1 instance) | Admin UI + public GraphQL playground only. Cold starts (~seconds) are fine — nothing user-facing depends on it. Runs `prisma migrate deploy` on start. |
+| Keystone | Google Cloud Run (us-central1, scale-to-zero, max 1 instance) | Admin UI + its GraphQL API only (the admin UI is a GraphQL client). Cold starts (~seconds) are fine - nothing user-facing depends on it. Runs `prisma migrate deploy` on start. See §6 for how the endpoint is locked down. |
 | Postgres | Neon free tier | Single source of truth. **Pooled** connection string for Vercel, **direct** for Cloud Run (migrations don't work through pgbouncer). |
 
 Content flow: edit products in the Keystone admin → `curl -X POST ".../api/revalidate?secret=..."` → Vercel re-renders cached pages. Without the curl, pages refresh on their own within 24h.
@@ -120,8 +120,78 @@ gcloud iam service-accounts keys create key.json \
 
 ISR failure semantics (verified locally): when a **time-based** background revalidation fails (DB unreachable), the stale page keeps serving — visitors never see an error. But an **on-demand** `/api/revalidate` marks pages for a *blocking* re-render: if the DB is down at that moment, those pages 500 until the DB is back (they self-heal on the next successful request — no redeploy needed). So: don't curl the revalidate route while Neon is having problems; if you did, just wait for the DB and reload.
 
-## 6. Security notes (accepted trade-offs for a demo deployment)
+## 6. Security
 
-- **GraphQL playground + introspection are intentionally public** on the Cloud Run URL (article/demo requirement).
-- **`schema/Order.ts` is `access: allowAll`** — combined with the public endpoint, anyone can read all orders including customer emails. Acceptable while orders are test data only; **session-gate Order reads before any real traffic** (see POST_MORTEM «Аудит флоу покупки», item 3).
+The Cloud Run GraphQL endpoint is reachable from the internet, so access is controlled at two layers. The application layer (below) is mandatory and already in code; the network layer is optional hardening.
+
+### Application layer (in code)
+
+- **Per-list access control** (`schema/*.ts`): `User`, `Order`, `Cart`, `CartProduct` are fully session-gated (`query`/`create`/`update`/`delete` = `isAdmin`). Anonymous callers on the public endpoint cannot read customer emails, enumerate users, or forge/delete orders. `Product`, `Category`, `Currency` stay publicly queryable (read-only catalog, no private data); their writes are `isAdmin`. The storefront never depends on this endpoint - it reads/writes Postgres through the in-process `sudo()` context (`context.ts`), which bypasses access control, so tightening list access does not affect Vercel.
+- **Playground + introspection are disabled in production** (`keystone.ts`, gated on `isDev`) so the endpoint does not advertise its schema. They are on automatically in local dev (`NODE_ENV != production`).
 - `initFirstItem` stays enabled; its exposure window is only until the first admin user exists (step 2 above).
+
+> Note: because the storefront reads the whole catalog in one query through the same GraphQL executor, `graphql.queryLimits.maxTotalResults` is deliberately **not** set - it would silently cap catalog size. Query-volume abuse is addressed at the network layer instead.
+
+### Network layer (take the endpoint off the public internet)
+
+The storefront never calls this service (it uses the in-process context), so the **entire** Cloud Run service - Admin UI and `/api/graphql` together - can be made private without breaking anything.
+
+**Recommended (free): Cloud Run IAM auth + authenticated proxy.** No load balancer, $0.
+
+```bash
+# Make the service private: anonymous traffic is rejected at the ingress, before
+# a container starts, so bot spam costs no instance time and is not billed.
+gcloud run services update keystone-admin --region us-central1 --no-allow-unauthenticated
+
+# To use the admin in a browser, open an authenticated local proxy (signed in as
+# your gcloud account) and browse http://localhost:8080 :
+gcloud run services proxy keystone-admin --region us-central1 --port 8080
+```
+
+Trade-off: no bookmarkable public admin URL - you start the proxy when you need the admin. Fine for a single operator. This directly answers the "someone spams my endpoint" worry: bots cannot reach it at all, and rejected requests are not billed.
+
+**Paid alternatives (only if you need a public, bookmarkable admin URL).** Both require an external HTTPS load balancer, which has **no free tier**.
+
+| Option | What it does | Rough cost / month |
+|---|---|---|
+| **Cloud Run IAM + proxy** (above) | Only your Google identity, via a local proxy | **$0** |
+| **App-level IP check** | Read `X-Forwarded-For` in Keystone, allow your IP | **$0**, but the request still hits the container (counts against the free request quota) and header trust needs care |
+| **IAP** | Google sign-in in front of a public URL | LB ~$18 (the IAP feature itself is free) |
+| **Cloud Armor** IP allowlist / rate-limit | Allow only your IP, or throttle per-IP | LB ~$18 + policy ~$5 + ~$1/rule + ~$0.75 per 1M requests |
+
+Cost notes (GCP pricing, approximate and subject to change): the global external Application Load Balancer is ~$0.025/hr for the first forwarding rule (a ~$18/mo floor, charged whether or not there is traffic) plus ~$0.01/GB processed. IAP as a feature has no per-request charge - the load balancer is the entire cost. Cloud Armor (Standard tier) adds ~$5 per policy + ~$1 per rule per month + ~$0.75 per million requests, on top of the LB.
+
+<details>
+<summary>IAP / Cloud Armor setup commands (paid route)</summary>
+
+```bash
+# Restrict the run service so only the load balancer can reach it:
+gcloud run services update keystone-admin --region us-central1 \
+  --ingress internal-and-cloud-load-balancing
+# Then create a serverless NEG + external HTTPS LB pointing at keystone-admin
+# (Console -> Network services -> Load balancing; multi-step UI wizard), and either:
+
+# --- IAP: enable on the LB backend service and grant yourself access ---
+gcloud iap web enable  --resource-type=backend-services --service=<backend>
+gcloud iap web add-iam-policy-binding --resource-type=backend-services \
+  --service=<backend> --member=user:you@example.com \
+  --role=roles/iap.httpsResourceAccessor
+
+# --- Cloud Armor: allow only your IP, deny the rest ---
+gcloud compute security-policies create keystone-allowlist
+gcloud compute security-policies rules create 1000 \
+  --security-policy keystone-allowlist --action allow --src-ip-ranges <YOUR_IP>/32
+gcloud compute security-policies rules update 2147483647 \
+  --security-policy keystone-allowlist --action deny-403
+# optional per-IP throttle instead of a hard allowlist:
+gcloud compute security-policies rules create 900 \
+  --security-policy keystone-allowlist --action throttle \
+  --enforce-on-key IP --src-ip-ranges '*' \
+  --rate-limit-threshold-count 60 --rate-limit-threshold-interval-sec 60 \
+  --conform-action allow --exceed-action deny-429
+```
+
+Do **not** set ingress to `internal` only - that also blocks your own browser. Use `internal-and-cloud-load-balancing` and reach the admin through the LB.
+</details>
+
+Keep the application-layer access control in place regardless of the network layer: it is the baseline that protects the data even if the endpoint is ever public. If you leave the endpoint publicly reachable, `--max-instances 1` (already set) bounds cost and the `$1` budget alert (§2) surfaces abuse.
