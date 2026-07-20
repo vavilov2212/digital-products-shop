@@ -1,0 +1,34 @@
+services:
+  nextjs-front:
+    build:
+      dockerfile: docker/production/Dockerfile.nextjs
+    env_file: .env
+    container_name: nextjs-front-digital-products-shop
+    ports:
+      - 3000:3000
+    depends_on:
+      - db
+
+  keystone-server:
+    build:
+      dockerfile: docker/production/Dockerfile.keystone
+    env_file: .env
+    container_name: keystone-server-digital-products-shop
+    ports:
+      - 4000:4000
+    depends_on:
+      - db
+      - nextjs-front
+
+  db:
+    image: postgres:latest
+    container_name: postgres-digital-products-shop
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      - "db-volume:/postgresql/data"
+
+volumes:
+  db-volume:

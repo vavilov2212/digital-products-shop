@@ -1,0 +1,14 @@
+services:
+
+  keystone-server:
+    build:
+      context: ./
+      dockerfile: docker/development/Dockerfile.keystone
+    env_file: .env.local
+    container_name: keystone-server-digital-products-shop-test
+    ports:
+      - 4000:4000
+    volumes:
+      - "./seed.ts:/app/seed.ts"
+      - "./public:/app/public"
+    network_mode: "host"

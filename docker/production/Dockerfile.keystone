@@ -1,0 +1,50 @@
+# Debian-based on purpose: Prisma's Alpine (musl) query engine links OpenSSL 1.1
+# and segfaults inside Node 20 (OpenSSL 3) during TLS handshakes — i.e. against
+# any sslmode=require Postgres such as Neon. Debian gets openssl-3 engines.
+FROM node:20-slim AS base
+
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV KEYSTONE_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production
+ENV HOSTNAME="0.0.0.0"
+# PORT is intentionally not set: Keystone reads process.env.PORT at runtime,
+# so the platform (Cloud Run injects PORT=8080) controls it. For local runs:
+# docker run -e PORT=8080 -p 8080:8080 ...
+
+# openssl is required for Prisma's engine/ssl detection
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+# Install dependencies only when needed
+FROM base AS deps
+WORKDIR /app
+
+COPY . .
+RUN \
+  if [ -f package-lock.json ]; then npm ci --verbose --legacy-peer-deps --audit=false; \
+  else echo "Lockfile not found." && exit 1; \
+  fi
+
+# Rebuild the source code only when needed
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN \
+  if [ -f package-lock.json ]; then SESSION_SECRET=build-time-only-dummy-secret-0000 npm run keystone:build; \
+  else echo "Lockfile not found." && exit 1; \
+  fi
+
+# Production image, copy all the files and run next
+FROM base AS runner
+WORKDIR /app
+
+COPY . .
+COPY --from=deps ./app/node_modules ./node_modules
+COPY --from=builder ./app/.keystone ./.keystone
+
+EXPOSE 8080
+
+CMD ["npm", "run", "keystone:start"]

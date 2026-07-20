@@ -1,0 +1,9 @@
+export { default as MainUI } from './Main/Main';
+export { default as ProductUI } from './Product/Product';
+export { default as CartUI } from './Checkout/Checkout';
+export { default as SuccessUI } from './Success/Success';
+export { default as FailedUI } from './Failed/Failed';
+export { default as OrderProcedureUI } from './OrderProcedure/OrderProcedure';
+export { default as ReturnPolicyUI } from './ReturnPolicy/ReturnPolicy';
+export { default as PersonalDataUI } from './PersonalData/PersonalData';
+export { default as ContactsUI } from './Contacts/Contacts';
