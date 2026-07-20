@@ -345,3 +345,54 @@ serverStore.products = await getProducts();
 | 22 | Судьба мёртвого слоя корзины (`Cart`/`CartProduct` + `/api/cart/*`) | Подтверждённо мёртвый (cartId-cookie не ставится, addToCart нет в UI, checkout-роут отключён). Захардён и приведён к sudo-консистентности, но всё ещё мёртв - доделать или удалить целиком (план из «Аудит флоу покупки», п.6) |
 | 23 | Стартовые WARNING-комментарии в `Product`/`Category`/`Currency` неверны | Говорят «anyone can create, query, update and delete anything», хотя write у них `isAdmin`. Косметика |
 | 24 | Playground/introspection в проде выключены - конфликт с прежним «article/demo requirement» | Прежняя §6 держала их публичными «для статьи». Если демо к статье требует живой публичный playground - его больше нет; вернуть можно env-флагом вместо `isDev` |
+
+---
+
+## Сессия 2026-07-20 (№2) [mixed] — Статья о деплое для dev.to/LinkedIn + cover-обложка (docs/маркетинг-ассет; код приложения не тронут)
+
+**Задача:** написать статью-разбор архитектуры и деплоя проекта (для публикации на `dev.to/vavilov2212` и репоста в LinkedIn) и сгенерировать к ней cover-изображение. Работа итеративная, без апфронт-плана: несколько проходов по тексту + много итераций по обложке.
+
+**Скоуп (важно для чтения этой секции):** сессия чисто документационно-ассетная. Изменены ТОЛЬКО новые файлы в `docs/`: `deployment-guide.md` (статья) и `deployment-guide-cover.svg` + `.png` (обложка). Исходники приложения (`src/`, `schema/`, `keystone.ts`, конфиги, CI) НЕ трогались - никаких изменений в рантайме/сборке. Оба коммита ушли ТОЛЬКО в `dev` (`a655c61` - статья, `af33f0d` - обложка); на `master`/в прод ничего не выкатывалось. Публикация - ручной шаг (загрузка в редактор dev.to), в этой сессии НЕ выполнена.
+
+### 1. Архитектурные изменения
+Изменения структурны для РЕПОЗИТОРИЯ (доки/ассеты), не для кода приложения.
+- **`docs/deployment-guide.md` (новый)** - self-contained статья-портфолио под найм. Акцент на hiring-технологиях: GraphQL, Google Cloud Run, микросервисная декомпозиция, Docker + docker-compose, CI/CD. Внутрь свёрнут весь one-time-setup из `DEPLOYMENT.md` (Neon/Cloud Run/Vercel/GitHub-secrets) - читателю не нужно открывать ничего ещё. Структура: dev.to front matter (`title`/`description`/`tags`) → TL;DR (ссылки + roadmap) → ручной TOC с якорями → по секции на сервис → «What Keystone actually is» → security-секция → Takeaways. Регенерация каталога вынесена за скоуп (короткие буллеты в конце, чтобы не раздувать лонгрид).
+- **`docs/deployment-guide-cover.svg` (источник) + `deployment-guide-cover.png` (3200x1344, растр)** - обложка: рукописная SVG-схема архитектуры (Next.js / Keystone / Postgres; реальные бренд-логотипы; треугольная компоновка, hub = Postgres; обе верхние ноды соединены association-линией без стрелки = «работают в связке»). PNG отрендерен из SVG через headless Chrome (см. 3.21).
+- **Код приложения не менялся.** Все факты в статье (embedded-контекст витрины, `revalidate: 86400`, Apollo в `apolloConfig`, security-локдаун из сессии 2026-07-20 №1) - верифицированы по исходникам, а не выдуманы.
+
+**Ключевые редакторские решения (кристаллизуются в правила ниже):**
+- Терминология: витрину нельзя звать «GraphQL storefront» - она читает Postgres напрямую, GraphQL к ней отношения не имеет (Guardrail 24). Итоговый заголовок - «headless commerce app: Next.js storefront + Keystone GraphQL admin».
+- «What Keystone actually is»: Keystone = бандл (Prisma - ORM/миграции; Apollo Server - GraphQL; сгенерированный Admin UI на Next.js/React), режимы standalone vs embedded; проект использует ОБА (standalone на Cloud Run + embedded-контекст в витрине). Apollo подтверждён `apolloConfig` в `keystone.ts`.
+- Security-секцию не дублировали, а честно отразили сессию №1: что СДЕЛАНО (session-gate PII-списков + playground/introspection off) vs что ОПЦИОНАЛЬНО (сетевой локдаун Cloud Run IAM / IAP / Cloud Armor).
+- Стиль: без длинных тире (em/en dash), plain ASCII (глобальное правило `CLAUDE.md`); «user», не «visitor»; без клише-паттернов.
+
+### 2. Production Guardrails
+24. **Витрину НЕЛЬЗЯ называть «GraphQL storefront» / GraphQL-клиентом - ни в статьях, ни в подписях, ни в диаграммах.** Витрина читает Postgres напрямую через in-process Keystone-контекст (`getProducts()` → `keystoneContext.sudo().query`) и НЕ ходит в GraphQL-эндпоинт. GraphQL - слой админки (Keystone/Apollo на Cloud Run). Слово «GraphQL» вешать на admin/API, не на storefront. Каноничная формулировка проекта: «headless commerce app: Next.js storefront + Keystone GraphQL admin».
+25. **Растеризация SVG с фильтрами (feDropShadow / feGaussianBlur / тени / свечения / часть градиентов) - только headless Chrome, НЕ ImageMagick.** IM (MSVG/rsvg-делегат) молча роняет SVG-фильтры - картинка выходит «плоской» и не совпадает с задумкой. Chrome рендерит фильтры полноценно (`--headless --screenshot`).
+26. **Chrome-скриншот на Windows: выделенный одноразовый `--user-data-dir`, запуск→ожидание файла, без глобального kill, уникальный URL против кэша.** Полный разбор - Pitfall 3.21. Кратко: (а) chrome.exe возвращает управление сразу, файл пишет детач-процесс - ждать/поллить появление; (б) `file://`-URL кэшируется по имени - на каждый рендер уникальное имя обёртки/новый профиль; (в) НИКОГДА `taskkill //IM chrome.exe` (убивает браузер пользователя + лочит дефолт-профиль) - всегда свой `--user-data-dir` в scratchpad; (г) `<img src="file://...svg">` в обёртке рендерится ПУСТЫМ - инлайнить SVG в HTML или скриншотить `.svg` напрямую.
+27. **Временные артефакты рендера (HTML-обёртки, тестовые PNG, chrome-профили) - только в scratchpad, НИКОГДА в трекаемый `docs/`.** В этой сессии `cover-test.png` и `deployment-guide-cover-v2.png` осели в `docs/` и чуть не уехали в коммит. Перед `git commit` ассетов - `git status` на посторонние untracked-файлы; вычистить `rm` до пуша.
+28. **Бренд-логотипы в ассетах - из официальных векторов (simple-icons: `cdn.jsdelivr.net/npm/simple-icons/icons/<name>.svg`), не рисовать «на глаз».** Точный `path` из 24x24-viewBox, перекрашивать через `fill` (моно-иконки рендерят буквы «дырками» - фон плитки просвечивает, для Next.js/Keystone/Postgres это даёт корректный логотип). Рукодельные приближения читаются как дёшево (пользователь прямо забраковал первую версию как «выглядит дёшево»).
+29. **Self-contained доки, дублирующие `DEPLOYMENT.md`/`README.md`, обязаны обновляться синхронно.** `deployment-guide.md` намеренно повторяет one-time-setup и env-таблицы (чтобы читателю хватало одной статьи). При будущих правках деталей деплоя править ОБА источника - иначе публичная статья разъедется с runbook'ом.
+
+### 3. Уроки и подводные камни (Pitfalls)
+
+#### 3.21 «Рендер SVG→PNG через headless Chrome на Windows: гонка процесса, кэш `file://`, лок дефолт-профиля»
+Три отдельные грабли, сложившиеся в долгую отладку тривиального «просто отрендери картинку»:
+- **Гонка процесса:** `chrome.exe --headless --screenshot=out.png ... file.svg` возвращает exit 0 НЕМЕДЛЕННО - реальный рендер идёт в детач-процессе, а `ls out.png` следом показывает «файла нет». Симптом обманчив (выглядит как «Chrome ничего не сделал»). **Фикс:** запустить и потом `sleep 7`/поллить появление файла (сверять mtime - что файл ПЕРЕзаписан, а не остался старым).
+- **Кэш `file://`:** первый рендер прошёл, а повторные с тем же `wrapper.html` отдавали СТАРУЮ картинку (тот же размер/mtime). Chrome кэширует `file://`-ресурс по URL. **Фикс:** каждый рендер - уникальное имя обёртки (новый URL) ИЛИ свежий `--user-data-dir`.
+- **Лок профиля после kill:** попытка «убить зависшие chrome» через `taskkill //F //IM chrome.exe` закрыла ВСЕ окна браузера пользователя И оставила Singleton-лок в дефолт-профиле → последующие дефолт-профильные запуски молча не рендерили (exit 0, файла нет). **Фикс:** НЕ бить все chrome.exe; всегда рендерить в выделенный одноразовый `--user-data-dir="$SCRATCH/rpN"`, не трогая дефолт-профиль.
+- **Обёртка:** `<img src="file:///.../cover.svg">` в HTML под headless дал ПУСТОЙ кадр (cross-file `file://`-загрузка блокируется). Рабочие варианты: (а) инлайнить сам `<svg>...</svg>` в HTML; (б) скриншотить `.svg` НАПРЯМУЮ (`file:///.../cover.svg`) - у SVG есть intrinsic `width/height`, кадр заполняется edge-to-edge без полей.
+- **Golden path (рабочая команда):** `chrome.exe --headless --disable-gpu --no-sandbox --hide-scrollbars --no-first-run --user-data-dir="$SCRATCH/rpN" --force-device-scale-factor=2 --window-size=1600,672 --screenshot="out.png" "file:///.../cover.svg"`, затем `sleep 7; ls -la out.png`. `--force-device-scale-factor=2` даёт 2x (3200x1344) - ретина-чёткость.
+
+#### 3.22 «Ручной TOC на dev.to: якоря зависят от slug-алгоритма платформы»
+Ручной TOC (`[Секция](#slug)`) работает, только если `#slug` совпадает с тем, как рендерер режет заголовок в `id`. dev.to использует GitHub-подобный slugify: lowercase → выкинуть пунктуацию (`:`, `.`, `/`, `()`) → пробелы в дефисы. Заголовки с двоеточиями/точками/числами (`Service 1: ... (Next.js ...)`) дают неочевидный slug (`service-1-...-nextjs-...`). **Гайд:** после вставки статьи в редактор dev.to прокликать TOC и поправить промахи; deep-ссылки на чужие доки (напр. страница ISR в доках Next.js) со временем протухают - проверять отдельно.
+
+**(Git push SSH→HTTPS повторился и здесь:** `origin` по SSH, ключа в среде нет → `git push` падает `Permission denied (publickey)`; помог `git push "https://x-access-token:$(gh auth token)@github.com/<owner>/<repo>.git" dev`. Полный разбор - Pitfall 3.18.)**
+
+### 4. Остаточный техдолг
+| # | Задача | Контекст |
+|---|--------|----------|
+| 25 | Опубликовать статью | `docs/deployment-guide.md` - `published: false`, ссылка на репозиторий - плейсхолдер («repository link coming soon»). Перед публикацией: вписать реальный URL репо, залить PNG-обложку в редакторе dev.to (`cover_image` в front matter не задан), прокликать якоря TOC (3.22), проверить deep-link на ISR-доку Next.js |
+| 26 | Цвет логотипа Keystone в обложке - выбранный тил, не сверен с брендом | Косметика; Keystone-брендинг непоследователен, тил смотрится осознанно. При желании - заменить на реальный бренд-цвет |
+| 27 | Синхронность статьи с `DEPLOYMENT.md`/`README.md` (Guardrail 29) | Статья дублирует one-time-setup и env-таблицы; при будущих правках деплоя обновлять оба источника |
+| 28 | `.claude/settings.local.json` - незакоммиченная локальная правка | Не относится к сессии (доступ filesystem-MCP к корню репо), оставлена как есть в рабочем дереве |
